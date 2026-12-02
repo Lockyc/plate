@@ -2334,6 +2334,25 @@ metric = "pixel"
 params = { image = "{tmp:out.png}", at = "0.75,0.5", color = "#bfbfc6" }
 max    = 0.002
 
+# A renderer outlines the facets of an imported mesh in its line ink; laid at
+# the layer's alpha, each facet edge reads as a dark stripe across a round
+# part. With --ink the line's pixels take the surface's colour, so the
+# layer lands as the surface over the base: #f0c83c at 0.5 over #bfbfc6.
+[[case]]
+name   = "blend-drops-line-ink"
+why    = "the lines a renderer draws over a translucent layer's surfaces, facet edges among them, must not land as dark stripes at the layer's alpha"
+setup  = [
+  ["magick", "-size", "100x50", "xc:#bfbfc6", "{tmp:base.png}"],
+  ["magick", "-size", "100x50", "xc:gray(128)", "-define", "png:color-type=0", "{tmp:base-d.png}"],
+  ["magick", "-size", "100x50", "xc:#f0c83c", "-fill", "#282c34", "-draw", "rectangle 50,0 50,49", "{tmp:layer.png}"],
+  ["magick", "-size", "100x50", "xc:gray(200)", "-define", "png:color-type=0", "{tmp:layer-d.png}"],
+]
+run    = ["blend", "--base", "{tmp:base.png}", "--base-depth", "{tmp:base-d.png}", "--base-near", "1", "--base-far", "2",
+  "--layer", "{tmp:layer.png}:{tmp:layer-d.png}:1:2:0.5", "--ink", "282c34", "--out", "{tmp:out.png}"]
+metric = "pixel"
+params = { image = "{tmp:out.png}", at = "0.505,0.5", color = "#d8c481" }
+max    = 0.005
+
 [[case]]
 name   = "glyphs-flatten-tolerance"
 why    = "a letter flattened at a loose tolerance must keep the ink area of the same letter flattened at a hundredth of it: the curve's polygon may not wander, and the counter must stay a hole"

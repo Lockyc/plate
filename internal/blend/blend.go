@@ -26,7 +26,7 @@ import (
 	"github.com/lockyc/plate/internal/raster"
 )
 
-const usage = "blend --base base.png --base-depth depth.png --base-near N --base-far F [--layer layer.png:depth.png:near:far:alpha[:layers]]... --out out.png"
+const usage = "blend --base base.png --base-depth depth.png --base-near N --base-far F [--layer layer.png:depth.png:near:far:alpha[:layers]]... [--ink RRGGBB] --out out.png"
 
 // depthTolerance is how much farther than the base a layer may sit and still
 // count as in front of it, in metres: both passes quantise depth, so a
@@ -145,6 +145,46 @@ func Composite(base *image.RGBA64, baseDepth *Depth, layers []Layer) (*image.NRG
 	return out, nil
 }
 
+// inkReach is how far, in px, DropInk looks for a surface pixel: a renderer's
+// lines are a px or two wide, and two lines a px apart leave the middle one
+// two px from either face.
+const inkReach = 3
+
+// DropInk returns img with its line ink taken out: a pixel of exactly ink
+// that d marks as surface takes the colour of the nearest surface pixel that
+// is not ink, within inkReach px. A layer's colour then is its surfaces'
+// alone, so the lines a renderer drew over them (an imported mesh's facet
+// edges among them) don't land at the layer's alpha. Ink with no surface
+// under it is left as it is; Composite's depth test drops it.
+func DropInk(img *image.RGBA64, d *Depth, ink color.NRGBA) *image.RGBA64 {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	at := func(x, y int) color.NRGBA {
+		return color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+	}
+	surface := func(x, y int) bool {
+		return x >= 0 && y >= 0 && x < w && y < h && !math.IsInf(d.M[y*w+x], 1) && at(x, y) != ink
+	}
+	out := image.NewRGBA64(b)
+	for y := range h {
+		for x := range w {
+			c := at(x, y)
+			if c == ink && !math.IsInf(d.M[y*w+x], 1) {
+				best := inkReach*inkReach + 1
+				for dy := -inkReach; dy <= inkReach; dy++ {
+					for dx := -inkReach; dx <= inkReach; dx++ {
+						if r := dx*dx + dy*dy; r < best && surface(x+dx, y+dy) {
+							best, c = r, at(x+dx, y+dy)
+						}
+					}
+				}
+			}
+			out.Set(b.Min.X+x, b.Min.Y+y, c)
+		}
+	}
+	return out
+}
+
 // parseLayer reads path.png:depth.png:near:far:alpha[:layers]. Paths hold no
 // colon.
 func parseLayer(spec string) (img, depth string, near, far, alpha float64, layers int, err error) {
@@ -185,6 +225,7 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	baseFar := cli.Float(fs, "base-far", 0, "depth_far of the base's depth pass, metres (required)")
 	var specs cli.Multi
 	fs.Var(&specs, "layer", "a translucent pass, laid over far to near: layer.png:depth.png:near:far:alpha[:layers]; alpha is one face's, applied `layers` times (default 1; a closed solid has 2)")
+	inkHex := fs.String("ink", "", "the colour the renderer draws its lines in, RRGGBB: taken out of every layer, so a layer lands as its surfaces alone")
 	out := fs.String("out", "", "the PNG to write (required)")
 	_, code, ok := cli.Parse(fs, args, 0)
 	if !ok {
@@ -200,6 +241,14 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if *baseNear >= *baseFar {
 		return usageErr("--base-near %v is not nearer than --base-far %v", *baseNear, *baseFar)
+	}
+	var ink *color.NRGBA
+	if *inkHex != "" {
+		v, err := strconv.ParseUint(*inkHex, 16, 32)
+		if err != nil || len(*inkHex) != 6 {
+			return usageErr("--ink %q: want RRGGBB", *inkHex)
+		}
+		ink = &color.NRGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}
 	}
 	img, err := raster.Load(*base)
 	if err != nil {
@@ -225,6 +274,9 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 		ld, err := ReadDepth(dp, near, far)
 		if err != nil {
 			return cli.Fail(stderr, "blend", err)
+		}
+		if ink != nil {
+			li = DropInk(li, ld, *ink)
 		}
 		layers = append(layers, Layer{li, ld, alpha, n})
 	}

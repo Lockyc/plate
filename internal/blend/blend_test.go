@@ -151,6 +151,31 @@ func TestCompositeTransparentBase(t *testing.T) {
 	}
 }
 
+func TestDropInk(t *testing.T) {
+	ink := color.NRGBA{40, 44, 52, 255}
+	surface := color.NRGBA{120, 160, 200, 255}
+	other := color.NRGBA{90, 90, 90, 255}
+	img := image.NewNRGBA(image.Rect(0, 0, 5, 1))
+	for x, c := range []color.NRGBA{surface, ink, ink, other, ink} {
+		img.SetNRGBA(x, 0, c)
+	}
+	d := &Depth{W: 5, H: 1, M: []float64{2, 2, 2, 2, math.Inf(1)}}
+	out := DropInk(rgba64(img), d, ink)
+	at := func(x int) color.NRGBA { return color.NRGBAModel.Convert(out.At(x, 0)).(color.NRGBA) }
+	if at(1) != surface {
+		t.Errorf("ink on a surface takes its nearest surface pixel's colour: %v", at(1))
+	}
+	if at(2) != other {
+		t.Errorf("ink takes the colour of the surface pixel nearest to it: %v", at(2))
+	}
+	if at(0) != surface || at(3) != other {
+		t.Errorf("surface pixels keep their colour: %v %v", at(0), at(3))
+	}
+	if at(4) != ink {
+		t.Errorf("ink with no surface under it is left for the depth test to drop: %v", at(4))
+	}
+}
+
 func TestCompositeSizeMismatch(t *testing.T) {
 	base := rgba64(solid(color.NRGBA{A: 255}))
 	if _, err := Composite(base, &Depth{W: 3, H: 1, M: make([]float64, 3)}, nil); err == nil {
@@ -195,8 +220,25 @@ func TestMain(t *testing.T) {
 		t.Errorf("red %d, want 150", r>>8)
 	}
 
+	writePNG(t, p("ink.png"), solid(color.NRGBA{40, 44, 52, 255}))
+	writePNG(t, p("inkd.png"), gray16(65535, 0))
+	code = Main(context.Background(), []string{"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10",
+		"--layer", p("ink.png") + ":" + p("inkd.png") + ":1:10:0.5", "--ink", "282c34", "--out", p("ink-out.png")}, &o, &e)
+	if code != 0 {
+		t.Fatalf("--ink: code %d: %s", code, e.String())
+	}
+	if got, _ := raster.Load(p("ink-out.png")); got != nil {
+		if r, _, _, _ := got.At(0, 0).RGBA(); r>>8 != 120 {
+			t.Errorf("ink with no surface beside it keeps its colour: red %d, want 120", r>>8)
+		}
+		if r, _, _, _ := got.At(1, 0).RGBA(); r>>8 != 200 {
+			t.Errorf("ink with no surface under it is dropped: red %d, want 200", r>>8)
+		}
+	}
+
 	for name, args := range map[string][]string{
-		"no out":       {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10"},
+		"bad ink": {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--ink", "#282c34", "--out", p("x.png")},
+		"no out":      {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10"},
 		"no base-near": {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-far", "10", "--out", p("x.png")},
 		"inverted":     {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "10", "--base-far", "1", "--out", p("x.png")},
 		"bad layer":    {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--layer", "nope", "--out", p("x.png")},
