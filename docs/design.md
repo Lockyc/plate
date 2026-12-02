@@ -25,7 +25,7 @@ main.go              dispatch
 internal/<op>/       one package per command (cutout, inpaint, infill, upscale,
                      grade, render, build, press, pdf, impose, marks, doc,
                      slides, shrink, icon, blend, diff, clip, animate, walkthrough, fonts, qr,
-                     glyphs, generate,
+                     glyphs, gain, generate,
                      doctor)
 internal/genai/      the one way a hosted image model is called
 internal/cdp/        a DevTools-protocol session with Chrome over --remote-debugging-pipe
