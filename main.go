@@ -23,6 +23,7 @@ import (
 	"github.com/lockyc/plate/internal/doc"
 	"github.com/lockyc/plate/internal/doctor"
 	"github.com/lockyc/plate/internal/fonts"
+	"github.com/lockyc/plate/internal/gain"
 	"github.com/lockyc/plate/internal/generate"
 	"github.com/lockyc/plate/internal/glyphs"
 	"github.com/lockyc/plate/internal/grade"
@@ -68,6 +69,7 @@ var commands = []command{
 	{"shrink", "resize down to a small, sharp PNG or WebP for the web", shrink.Main, false},
 	{"icon", "a macOS .icns and PNGs from an edge-to-edge tile, in Apple's icon grid", icon.Main, false},
 	{"blend", "translucent render layers over an opaque render, depth-tested per pixel", blend.Main, false},
+	{"gain", "scale a render's colours by a factor, where a mask selects", gain.Main, false},
 	{"diff", "compare two images after lining them up vertically", diff.Main, false},
 	{"clip", "check a demo-clip script; render a recording into a looping clip", clip.Main, false},
 	{"walkthrough", "check a walkthrough script; record a narrated walkthrough of a web app", walkthrough.Main, false},

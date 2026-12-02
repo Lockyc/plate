@@ -2353,6 +2353,53 @@ metric = "pixel"
 params = { image = "{tmp:out.png}", at = "0.505,0.5", color = "#d8c481" }
 max    = 0.005
 
+# An edge behind a translucent face shows through it, dimmed by the face: a
+# black line under a #f0c83c layer at 0.5 lands at #78641e, half the layer's
+# colour. Without --lines it is missing (#d8c481, the layer over the base).
+[[case]]
+name   = "blend-lines-under-layers"
+why    = "an edge seen through a translucent face must show, dimmed by the face in front of it, as SketchUp draws it"
+setup  = [
+  ["magick", "-size", "100x50", "xc:#bfbfc6", "{tmp:base.png}"],
+  ["magick", "-size", "100x50", "xc:gray(128)", "-define", "png:color-type=0", "{tmp:base-d.png}"],
+  ["magick", "-size", "100x50", "xc:#f0c83c", "{tmp:layer.png}"],
+  ["magick", "-size", "100x50", "xc:gray(200)", "-define", "png:color-type=0", "{tmp:layer-d.png}"],
+  ["magick", "-size", "100x50", "xc:none", "-fill", "#000000", "-draw", "rectangle 50,0 50,49", "{tmp:lines.png}"],
+]
+run    = ["blend", "--base", "{tmp:base.png}", "--base-depth", "{tmp:base-d.png}", "--base-near", "1", "--base-far", "2",
+  "--layer", "{tmp:layer.png}:{tmp:layer-d.png}:1:2:0.5", "--lines", "{tmp:lines.png}", "--out", "{tmp:out.png}"]
+metric = "pixel"
+params = { image = "{tmp:out.png}", at = "0.505,0.5", color = "#78641e" }
+max    = 0.005
+
+# A renderer that lights a surface a constant 1.2 dimmer than the one it
+# stands in for: a white surface shaded to 201 must reach 241, as SketchUp's
+# ACM does, where scaling the material colour first would clamp it at 255 and
+# shade it back to 209. The mask is the same render with every face white.
+[[case]]
+name   = "gain-after-shading"
+why    = "a bright surface must still gain after shading; a black mask pixel (a textured face) must stay as rendered"
+setup  = [
+  ["magick", "-size", "100x50", "xc:#c9c9c9", "{tmp:in.png}"],
+  ["magick", "-size", "100x50", "xc:#d1d1d1", "-fill", "#000000", "-draw", "rectangle 0,0 49,49", "{tmp:mask.png}"],
+]
+run    = ["gain", "--by", "1.2", "--mask", "{tmp:mask.png}", "--out", "{tmp:out.png}", "{tmp:in.png}"]
+metric = "pixel"
+params = { image = "{tmp:out.png}", at = "0.75,0.5", color = "#f1f1f1" }
+max    = 0.005
+
+[[case]]
+name   = "gain-leaves-unmasked"
+why    = "a textured face, black in the mask, must keep its rendered colour"
+setup  = [
+  ["magick", "-size", "100x50", "xc:#c9c9c9", "{tmp:in.png}"],
+  ["magick", "-size", "100x50", "xc:#d1d1d1", "-fill", "#000000", "-draw", "rectangle 0,0 49,49", "{tmp:mask.png}"],
+]
+run    = ["gain", "--by", "1.2", "--mask", "{tmp:mask.png}", "--out", "{tmp:out.png}", "{tmp:in.png}"]
+metric = "pixel"
+params = { image = "{tmp:out.png}", at = "0.25,0.5", color = "#c9c9c9" }
+max    = 0.002
+
 [[case]]
 name   = "glyphs-flatten-tolerance"
 why    = "a letter flattened at a loose tolerance must keep the ink area of the same letter flattened at a hundredth of it: the curve's polygon may not wander, and the counter must stay a hole"

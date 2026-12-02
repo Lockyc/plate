@@ -93,7 +93,7 @@ func TestComposite(t *testing.T) {
 	// Pixel 0: base at depth 5 (v=32768 of 1..10 is about 5.5). Pixel 1: no geometry.
 	bd := depthOf(1, 10, 32768, 0)
 	front := Layer{rgba64(solid(color.NRGBA{100, 0, 0, 255})), depthOf(1, 10, 65535, 65535), 0.5, 1}
-	out, err := Composite(base, bd, []Layer{front})
+	out, err := Composite(base, bd, []Layer{front}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestComposite(t *testing.T) {
 	}
 
 	behind := Layer{rgba64(solid(color.NRGBA{100, 0, 0, 255})), depthOf(1, 10, 100, 0), 0.5, 1}
-	out, _ = Composite(base, bd, []Layer{behind})
+	out, _ = Composite(base, bd, []Layer{behind}, nil)
 	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{200, 200, 200, 255}) {
 		t.Errorf("a layer behind the base must not show: %v", c)
 	}
@@ -115,7 +115,7 @@ func TestComposite(t *testing.T) {
 
 	two := front
 	two.Layers = 2
-	out, _ = Composite(base, bd, []Layer{two})
+	out, _ = Composite(base, bd, []Layer{two}, nil)
 	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{125, 50, 50, 255}) {
 		t.Errorf("two faces at 0.5 are 0.75: %v", c)
 	}
@@ -128,7 +128,7 @@ func TestCompositeOrderIsFarToNear(t *testing.T) {
 	blue := Layer{rgba64(solid(color.NRGBA{0, 0, 255, 255})), depthOf(1, 10, 40000, 40000), 0.5, 1}
 	want := color.NRGBA{64, 0, 128, 255} // blue is nearer, so on top
 	for _, ls := range [][]Layer{{red, blue}, {blue, red}} {
-		out, err := Composite(base, bd, ls)
+		out, err := Composite(base, bd, ls, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -142,12 +142,43 @@ func TestCompositeTransparentBase(t *testing.T) {
 	base := rgba64(solid(color.NRGBA{}))
 	bd := depthOf(1, 10, 0, 0)
 	l := Layer{rgba64(solid(color.NRGBA{100, 50, 0, 255})), depthOf(1, 10, 5, 0), 0.5, 1}
-	out, _ := Composite(base, bd, []Layer{l})
+	out, _ := Composite(base, bd, []Layer{l}, nil)
 	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{100, 50, 0, 128}) {
 		t.Errorf("a layer on a transparent base keeps its colour at its alpha: %v", c)
 	}
 	if c := out.NRGBAAt(1, 0); c.A != 0 {
 		t.Errorf("no geometry anywhere stays transparent: %v", c)
+	}
+}
+
+func TestCompositeLines(t *testing.T) {
+	grey := color.NRGBA{200, 200, 200, 255}
+	base := rgba64(solid(grey))
+	// pixel 0: base geometry, a layer in front; pixel 1: base geometry, no layer
+	bd := depthOf(1, 10, 100, 100)
+	l := Layer{rgba64(solid(color.NRGBA{100, 100, 100, 255})), depthOf(1, 10, 60000, 0), 0.5, 1}
+	lines := rgba64(solid(color.NRGBA{0, 0, 0, 255}))
+	out, err := Composite(base, bd, []Layer{l}, lines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{50, 50, 50, 255}) {
+		t.Errorf("a line under a layer lies on the base, dimmed by the layer in front: %v", c)
+	}
+	if c := out.NRGBAAt(1, 0); c != grey {
+		t.Errorf("where no layer lands the line is left to the caller: %v", c)
+	}
+
+	// over no base geometry, the line lies on the farthest layer, under the nearer one
+	clear := rgba64(solid(color.NRGBA{}))
+	far := Layer{rgba64(solid(color.NRGBA{200, 0, 0, 255})), depthOf(1, 10, 100, 0), 0.5, 1}
+	near := Layer{rgba64(solid(color.NRGBA{0, 0, 200, 255})), depthOf(1, 10, 60000, 0), 0.5, 1}
+	out, _ = Composite(clear, depthOf(1, 10, 0, 0), []Layer{near, far}, lines)
+	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{0, 0, 100, 255}) {
+		t.Errorf("a line on the far layer, the near one over it: %v", c)
+	}
+	if _, err := Composite(base, bd, nil, rgba64(image.NewNRGBA(image.Rect(0, 0, 3, 1)))); err == nil {
+		t.Error("lines of another size were accepted")
 	}
 }
 
@@ -178,7 +209,7 @@ func TestDropInk(t *testing.T) {
 
 func TestCompositeSizeMismatch(t *testing.T) {
 	base := rgba64(solid(color.NRGBA{A: 255}))
-	if _, err := Composite(base, &Depth{W: 3, H: 1, M: make([]float64, 3)}, nil); err == nil {
+	if _, err := Composite(base, &Depth{W: 3, H: 1, M: make([]float64, 3)}, nil, nil); err == nil {
 		t.Error("a base depth of another size was accepted")
 	}
 }
@@ -236,7 +267,19 @@ func TestMain(t *testing.T) {
 		}
 	}
 
+	code = Main(context.Background(), []string{"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10",
+		"--layer", p("l.png") + ":" + p("ld.png") + ":1:10:0.5", "--layer-gain", "1.2", "--out", p("gain-out.png")}, &o, &e)
+	if code != 0 {
+		t.Fatalf("--layer-gain: code %d: %s", code, e.String())
+	}
+	if got, _ := raster.Load(p("gain-out.png")); got != nil {
+		if r, _, _, _ := got.At(0, 0).RGBA(); r>>8 != 160 {
+			t.Errorf("the layer's 100 gained to 120, at 0.5 over 200: red %d, want 160", r>>8)
+		}
+	}
+
 	for name, args := range map[string][]string{
+		"bad gain":     {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--layer-gain", "0", "--out", p("x.png")},
 		"bad ink":      {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--ink", "#282c34", "--out", p("x.png")},
 		"no out":       {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10"},
 		"no base-near": {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-far", "10", "--out", p("x.png")},

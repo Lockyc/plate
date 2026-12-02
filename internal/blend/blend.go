@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	_ "image/png" // depth passes decode through image.Decode
 	"io"
 	"math"
@@ -23,10 +24,11 @@ import (
 	"strings"
 
 	"github.com/lockyc/plate/internal/cli"
+	"github.com/lockyc/plate/internal/gain"
 	"github.com/lockyc/plate/internal/raster"
 )
 
-const usage = "blend --base base.png --base-depth depth.png --base-near N --base-far F [--layer layer.png:depth.png:near:far:alpha[:layers]]... [--ink RRGGBB] --out out.png"
+const usage = "blend --base base.png --base-depth depth.png --base-near N --base-far F [--layer layer.png:depth.png:near:far:alpha[:layers]]... [--ink RRGGBB] [--layer-gain F] [--lines lines.png] --out out.png"
 
 // depthTolerance is how much farther than the base a layer may sit and still
 // count as in front of it, in metres: both passes quantise depth, so a
@@ -92,11 +94,20 @@ func (l Layer) Opacity() float64 { return 1 - math.Pow(1-l.Alpha, float64(l.Laye
 // the base's depth; translucent layers do not hide one another. Base pixels
 // keep their own alpha, so a transparent base stays transparent where no
 // layer lands.
-func Composite(base *image.RGBA64, baseDepth *Depth, layers []Layer) (*image.NRGBA, error) {
+//
+// lines, when not nil, are edges seen through the layers: where a layer
+// lands, a line pixel is laid on the farthest surface there (the base, or
+// the farthest layer over no base geometry), under every nearer layer, so a
+// translucent face dims what it is in front of, lines included. Where no
+// layer lands the lines are left out: the caller draws its visible edges.
+func Composite(base *image.RGBA64, baseDepth *Depth, layers []Layer, lines *image.RGBA64) (*image.NRGBA, error) {
 	b := base.Bounds()
 	w, h := b.Dx(), b.Dy()
 	if baseDepth.W != w || baseDepth.H != h {
 		return nil, fmt.Errorf("base depth is %dx%d, base is %dx%d", baseDepth.W, baseDepth.H, w, h)
+	}
+	if lines != nil && (lines.Bounds().Dx() != w || lines.Bounds().Dy() != h) {
+		return nil, fmt.Errorf("the lines are not %dx%d like the base", w, h)
 	}
 	for i, l := range layers {
 		lb := l.Img.Bounds()
@@ -131,12 +142,32 @@ func Composite(base *image.RGBA64, baseDepth *Depth, layers []Layer) (*image.NRG
 			sort.SliceStable(hits, func(p, q int) bool { return hits[p].depth > hits[q].depth })
 			c := [3]float64{float64(bc.R), float64(bc.G), float64(bc.B)}
 			A := float64(bc.A) / 255
-			for _, t := range hits {
-				na := t.a + A*(1-t.a)
+			over := func(tc [3]float64, ta float64) {
+				na := ta + A*(1-ta)
+				if na == 0 {
+					return
+				}
 				for k := range c {
-					c[k] = (t.a*t.c[k] + A*(1-t.a)*c[k]) / na
+					c[k] = (ta*tc[k] + A*(1-ta)*c[k]) / na
 				}
 				A = na
+			}
+			line := func() {
+				if lines == nil {
+					return
+				}
+				lc := color.NRGBAModel.Convert(lines.At(lines.Bounds().Min.X+x, lines.Bounds().Min.Y+y)).(color.NRGBA)
+				over([3]float64{float64(lc.R), float64(lc.G), float64(lc.B)}, float64(lc.A)/255)
+			}
+			onBase := len(hits) > 0 && !math.IsInf(baseDepth.M[i], 1)
+			if onBase {
+				line()
+			}
+			for k, t := range hits {
+				over(t.c, t.a)
+				if k == 0 && !onBase {
+					line()
+				}
 			}
 			out.SetNRGBA(b.Min.X+x, b.Min.Y+y, color.NRGBA{
 				R: uint8(math.Round(c[0])), G: uint8(math.Round(c[1])), B: uint8(math.Round(c[2])), A: uint8(math.Round(A * 255))})
@@ -216,6 +247,12 @@ func parseLayer(spec string) (img, depth string, near, far, alpha float64, layer
 	return
 }
 
+func toRGBA64(img image.Image) *image.RGBA64 {
+	out := image.NewRGBA64(img.Bounds())
+	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
+	return out
+}
+
 // Main runs `plate blend`.
 func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := cli.Flags("blend", usage, stderr)
@@ -226,6 +263,8 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	var specs cli.Multi
 	fs.Var(&specs, "layer", "a translucent pass, laid over far to near: layer.png:depth.png:near:far:alpha[:layers]; alpha is one face's, applied `layers` times (default 1; a closed solid has 2)")
 	inkHex := fs.String("ink", "", "the colour the renderer draws its lines in, RRGGBB: taken out of every layer, so a layer lands as its surfaces alone")
+	layerGain := cli.Float(fs, "layer-gain", 1, "a factor every layer's colour is multiplied by, clamped at 255, after --ink: a renderer's lighting made brighter after shading")
+	linesPath := fs.String("lines", "", "a PNG of edges seen through the layers, the base's size: laid on the farthest surface under the layers, only where a layer lands")
 	out := fs.String("out", "", "the PNG to write (required)")
 	_, code, ok := cli.Parse(fs, args, 0)
 	if !ok {
@@ -241,6 +280,9 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if *baseNear >= *baseFar {
 		return usageErr("--base-near %v is not nearer than --base-far %v", *baseNear, *baseFar)
+	}
+	if *layerGain <= 0 {
+		return usageErr("--layer-gain %v: want a factor above 0", *layerGain)
 	}
 	var ink *color.NRGBA
 	if *inkHex != "" {
@@ -278,9 +320,18 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 		if ink != nil {
 			li = DropInk(li, ld, *ink)
 		}
+		if *layerGain != 1 {
+			li = toRGBA64(gain.Scale(li, nil, *layerGain, 0))
+		}
 		layers = append(layers, Layer{li, ld, alpha, n})
 	}
-	res, err := Composite(img, bd, layers)
+	var lines *image.RGBA64
+	if *linesPath != "" {
+		if lines, err = raster.Load(*linesPath); err != nil {
+			return cli.Fail(stderr, "blend", err)
+		}
+	}
+	res, err := Composite(img, bd, layers, lines)
 	if err != nil {
 		return cli.Fail(stderr, "blend", err)
 	}
