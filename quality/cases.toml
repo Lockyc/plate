@@ -2334,3 +2334,22 @@ metric = "pixel"
 params = { image = "{tmp:out.png}", at = "0.75,0.5", color = "#bfbfc6" }
 max    = 0.002
 
+[[case]]
+name   = "glyphs-flatten-tolerance"
+why    = "a letter flattened at a loose tolerance must keep the ink area of the same letter flattened at a hundredth of it: the curve's polygon may not wander, and the counter must stay a hole"
+os     = "darwin"
+run    = ["glyphs", "--font", "Arial", "--size", "100", "--tolerance", "0.2", "--json", "{tmp:got.json}", "OBg"]
+post   = [["plate", "glyphs", "--font", "Arial", "--size", "100", "--tolerance", "0.002", "--json", "{tmp:ref.json}", "OBg"]]
+metric = "glyph-area-error"
+params = { got = "{tmp:got.json}", ref = "{tmp:ref.json}" }
+max    = 0.003
+
+[[case]]
+name   = "glyphs-kerns-av"
+why    = "A and V must sit closer than their advances put them, or lettering built from the outlines gaps where a typeset line would not"
+os     = "darwin"
+run    = ["glyphs", "--font", "Arial", "--size", "100", "--json", "{tmp:pair.json}", "AV"]
+post   = [["plate", "glyphs", "--font", "Arial", "--size", "100", "--json", "{tmp:first.json}", "A"]]
+metric = "glyph-kern"
+params = { pair = "{tmp:pair.json}", first = "{tmp:first.json}", size = 100.0 }
+min    = 0.07
