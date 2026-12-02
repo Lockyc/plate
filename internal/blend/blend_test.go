@@ -237,8 +237,8 @@ func TestMain(t *testing.T) {
 	}
 
 	for name, args := range map[string][]string{
-		"bad ink": {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--ink", "#282c34", "--out", p("x.png")},
-		"no out":      {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10"},
+		"bad ink":      {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--ink", "#282c34", "--out", p("x.png")},
+		"no out":       {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10"},
 		"no base-near": {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-far", "10", "--out", p("x.png")},
 		"inverted":     {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "10", "--base-far", "1", "--out", p("x.png")},
 		"bad layer":    {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--layer", "nope", "--out", p("x.png")},
