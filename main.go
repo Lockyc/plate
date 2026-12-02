@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/lockyc/plate/internal/animate"
+	"github.com/lockyc/plate/internal/blend"
 	"github.com/lockyc/plate/internal/build"
 	"github.com/lockyc/plate/internal/cli"
 	"github.com/lockyc/plate/internal/clip"
@@ -23,6 +24,7 @@ import (
 	"github.com/lockyc/plate/internal/doctor"
 	"github.com/lockyc/plate/internal/fonts"
 	"github.com/lockyc/plate/internal/generate"
+	"github.com/lockyc/plate/internal/glyphs"
 	"github.com/lockyc/plate/internal/grade"
 	"github.com/lockyc/plate/internal/icon"
 	"github.com/lockyc/plate/internal/impose"
@@ -65,6 +67,7 @@ var commands = []command{
 	{"slides", "preview a Google Slides deck from its Slides API JSON, one PNG per slide", slides.Main, false},
 	{"shrink", "resize down to a small, sharp PNG or WebP for the web", shrink.Main, false},
 	{"icon", "a macOS .icns and PNGs from an edge-to-edge tile, in Apple's icon grid", icon.Main, false},
+	{"blend", "translucent render layers over an opaque render, depth-tested per pixel", blend.Main, false},
 	{"diff", "compare two images after lining them up vertically", diff.Main, false},
 	{"clip", "check a demo-clip script; render a recording into a looping clip", clip.Main, false},
 	{"walkthrough", "check a walkthrough script; record a narrated walkthrough of a web app", walkthrough.Main, false},
@@ -73,6 +76,7 @@ var commands = []command{
 	{"reframe", "a flat clip or still from a 360 equirect, along a keyframed view", reframe.Main, false},
 	{"fonts", "embed web fonts into a CSS file as data: URIs", fonts.Main, false},
 	{"qr", "a QR code SVG, dark on light, quiet zone included", qr.Main, false},
+	{"glyphs", "a font's glyph outlines for a line of text as JSON polygons, kerned, curves flattened to a tolerance", glyphs.Main, false},
 	{"grade", "grade fit: fit a colour grade from a reference; apply it", grade.Main, false},
 	{"cutout", "lift the subject out of an image as RGBA, down to hair and fur", cutout.Main, false},
 	{"count", "people in photos or 360 frames: a count per frame, marked frames to check it", count.Main, false},

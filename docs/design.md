@@ -24,8 +24,8 @@ wrapping it would add nothing; a resize down for the web goes through
 main.go              dispatch
 internal/<op>/       one package per command (cutout, inpaint, infill, upscale,
                      grade, render, build, press, pdf, impose, marks, doc,
-                     slides, shrink, icon, diff, clip, animate, walkthrough, fonts, qr,
-                     generate,
+                     slides, shrink, icon, blend, diff, clip, animate, walkthrough, fonts, qr,
+                     glyphs, generate,
                      doctor)
 internal/genai/      the one way a hosted image model is called
 internal/cdp/        a DevTools-protocol session with Chrome over --remote-debugging-pipe

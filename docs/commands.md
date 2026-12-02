@@ -38,6 +38,7 @@ creates pixels the source never had (see *Synthesis* at the end).
 | `slides` | Previews a Google Slides deck that Drive will not export, from its Slides API JSON: one PNG per slide, in the fonts the deck names | `plate slides [--pages LIST] [--out DIR] [--scale S] <deck.json\|->` |
 | `shrink` | Resizes down to a small, sharp web asset: PNG at maximum lossless compression, or WebP, alpha kept, never enlarging | `plate shrink (--width PX \| --height PX \| --width PX --height PX \| --fit PX) [--quality Q] <in> <out.png\|out.webp>...` |
 | `icon` | Makes a macOS app icon (`.icns`) and PNGs from a tile drawn edge to edge, placed in Apple's icon grid and rendered natively at every size | `plate icon [--icns out.icns] [--png PX:out.png]... <tile.svg\|tile.png>` |
+| `blend` | Lays translucent render layers over an opaque render, far to near, each pixel only where the layer is nearer than the base's depth (grayscale depth PNGs, near white, 0 for no geometry, 8 or 16 bit); `alpha` is one face's, applied `layers` times (default 1) so a closed solid's two faces give 1-(1-alpha)^2; base pixels without geometry keep their colour and alpha; refuses a size mismatch | `plate blend --base base.png --base-depth depth.png --base-near N --base-far F [--layer layer.png:depth.png:near:far:alpha[:layers]]... --out out.png` |
 | `diff` | Compares two images after lining them up, so a small shift doesn't fail everything; or two clips frame by frame, scored by their worst frame | `plate diff [--tolerance N] [--max-shift PX] [--step PX] [--threshold PCT] [--out diff.png] <a> <b>` |
 | `clip check` | Validates a demo-clip script and prints it normalised, the form a runner reads | `plate clip check [--json] <script>` |
 | `clip render` | Turns a screen recording and its event log into a short looping clip: trimmed, framed by a fixed or following camera, with captions and touch, click, key or cursor overlays; MP4, WebM, poster, WebP or GIF, with a JSON of its measurements | `plate clip render --script FILE --master FILE --events FILE --out DIR [--caption-css FILE]` |
@@ -49,6 +50,7 @@ creates pixels the source never had (see *Synthesis* at the end).
 | `count` | Counts the people in photos and 360 equirect frames (a 2:1 frame is one unless `--equirect no`), leaving out the camera's holder below `--nadir-deg` and the sky above `--zenith-deg`: `counts.tsv` with, per frame, the people a detector boxed (`detected`), the people counted from the crowd density map (`density`) and their sum (`estimate`), each counted person's position in `points/<frame>.tsv`, and with `--marked` each frame dotted over its crowd density to check the count by eye, an equirect frame's views beside it. With `--track`, follows the people through a directory of `pano --every` frames and writes `track.tsv` (the people on screen at each time `t`) and `distinct.tsv`: how many different people passed as a range, `low` to `high`, with the `tracks` behind it and the `untracked_share` of people seen only in the crowd density, who are in neither | `plate count [--equirect auto\|yes\|no] [--nadir-deg 35] [--zenith-deg 30] [--marked] --out <dir> <image\|dir>...`, `plate count --track <pano-dir> [--min-seconds 3] [--nadir-deg 35] [--zenith-deg 30] --out <dir>` |
 | `fonts` | Embeds web fonts, from files or from Google Fonts by family name, into a CSS file so a page renders from the filesystem, optionally cut to the characters a language uses | `plate fonts [--display block] [--subset latin] [--google FAMILY:WEIGHT:STYLE]... -o fonts.css [FILE:FAMILY:WEIGHT:STYLE]...` |
 | `qr` | Makes a QR code SVG that any phone camera decodes | `plate qr [--ec L\|M\|Q\|H] [--fg RRGGBB] [--bg RRGGBB] -o out.svg <text>` |
+| `glyphs` | Lays a line of text out in a font and prints each glyph's outline as polygons, kerned, curves flattened to a tolerance, each outer contour carrying its holes | `plate glyphs --font PATH\|FAMILY --size EM [--tolerance T] [--json out.json] <text>` |
 | `generate` ⚠ | Makes a round of attempts at a character pose from reference images through a hosted image model, each with a provenance record, and redraws the pose's contact sheet | `plate generate --pose DIR --prompt TEXT --ref IMG [--ref IMG]... [--provider P [--model ID]] [--n 4] [--size 2K] [--aspect W:H]` or `plate generate --list-models [--provider P]` |
 | `generate accept` | Copies the attempt you picked out of a pose folder, with its provenance beside it | `plate generate accept --pose DIR <rNN-aMM> <out.png>` |
 | `doctor` | Checks every engine against its pin, installs the ones plate manages, prints the install command for the rest, and says which providers' API keys are set | `plate doctor [--install]` |
@@ -399,6 +401,28 @@ prints `unreported N`. A round in which some
 attempts failed exits 1 with the reasons. A run cut short leaves
 `rounds/NN.partial`, which keeps any images it paid for and is never read
 as part of the pose.
+
+## `glyphs`
+
+`--font` is a font file or an installed family or full name (`Arial`, `Arial
+Bold`), looked up in the system, `/Library/Fonts` and `~/Library/Fonts`
+folders, `.ttc` members included. `--size` is the em size in the units the
+output should have, `--tolerance` the furthest a curve may stray from its
+polygon in the same units (default size/1000). The JSON, on stdout or at
+`--json`:
+
+```json
+{"ascent": 18.1, "descent": 4.2, "capHeight": 14.3, "advance": 25.2,
+ "glyphs": [{"char": "A", "x": 0,
+   "shapes": [{"outer": [[x, y], ...], "holes": [[[x, y], ...], ...]}]}]}
+```
+
+y is up with the baseline at 0; `descent` is positive. A glyph's `x` is its
+pen position with kerning from the `kern` table applied, and its shapes'
+coordinates are relative to it. Each outer contour (counter-clockwise) holds
+the holes nested inside it (clockwise); a ring does not repeat its first
+point. A space is a glyph with no shapes. A character the font lacks, or a
+control character, is refused.
 
 ## Synthesis
 

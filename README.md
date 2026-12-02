@@ -55,9 +55,11 @@ plate build site.manifest                                    # every target, ski
 | | `upscale` ⚠ | Enlarges 4× with DAT, sharpening existing detail without inventing texture |
 | | `grade fit` / `grade apply` | Recovers a reference image's colour grade as a lookup table, and applies it |
 | | `shrink` | Resizes down to a small, sharp PNG or WebP, never enlarging |
+| | `blend` | Translucent render layers over an opaque render, depth-tested per pixel, for a renderer that draws everything opaque |
 | | `icon` | A macOS `.icns` and PNGs from a tile, placed in Apple's icon grid |
 | | `diff` | Compares two images after lining them up, or two clips frame by frame |
 | | `qr` | A QR code SVG any phone camera decodes |
+| | `glyphs` | A line of text's glyph outlines as JSON polygons, kerned, ready to extrude |
 | | `count` | Counts the people in photos and 360 frames, each counted person placed; with `--track`, how many different people passed through a run of 360 frames, as a range |
 | **Render** | `render` | HTML to PNG, JPEG, PDF or settled HTML with headless Chrome, skipped when nothing changed |
 | | `build` | Renders every target in a manifest in parallel |

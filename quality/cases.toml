@@ -2301,3 +2301,36 @@ post   = [["ffmpeg", "-ss", "4", "-i", "{tmp:cut.mp4}", "-frames:v", "1", "{tmp:
 metric = "pixel"
 params = { image = "{tmp:at.png}", at = "0.97,0.772", color = "#ffff00" }
 max    = 0.05
+
+[[case]]
+name   = "blend-stacked-translucent"
+why    = "Hew draws every material opaque, so translucent parts are rendered apart and laid over the opaque pass; two stacked closed solids at 0.451 per face must land far to near, as SketchUp's stacked bags do"
+setup  = [
+  ["magick", "-size", "100x50", "xc:#bfbfc6", "{tmp:base.png}"],
+  ["magick", "-size", "100x50", "xc:gray(128)", "-define", "png:color-type=0", "{tmp:base-d.png}"],
+  ["magick", "-size", "100x50", "xc:#ffe628", "{tmp:far.png}"],
+  ["magick", "-size", "100x50", "xc:#f0c83c", "{tmp:near.png}"],
+  ["magick", "-size", "100x50", "xc:gray(60)", "-fill", "gray(200)", "-draw", "rectangle 0,0 49,49", "-define", "png:color-type=0", "{tmp:far-d.png}"],
+  ["magick", "-size", "100x50", "xc:gray(60)", "-fill", "gray(220)", "-draw", "rectangle 0,0 49,49", "-define", "png:color-type=0", "{tmp:near-d.png}"],
+]
+run    = ["blend", "--base", "{tmp:base.png}", "--base-depth", "{tmp:base-d.png}", "--base-near", "1", "--base-far", "2",
+  "--layer", "{tmp:near.png}:{tmp:near-d.png}:1:2:0.45098:2", "--layer", "{tmp:far.png}:{tmp:far-d.png}:1:2:0.45098:2", "--out", "{tmp:out.png}"]
+metric = "pixel"
+params = { image = "{tmp:out.png}", at = "0.25,0.5", color = "#efcd44" }
+max    = 0.005
+
+[[case]]
+name   = "blend-depth-test"
+why    = "a translucent layer behind the opaque geometry must not show through it"
+setup  = [
+  ["magick", "-size", "100x50", "xc:#bfbfc6", "{tmp:base.png}"],
+  ["magick", "-size", "100x50", "xc:gray(128)", "-define", "png:color-type=0", "{tmp:base-d.png}"],
+  ["magick", "-size", "100x50", "xc:#ffe628", "{tmp:far.png}"],
+  ["magick", "-size", "100x50", "xc:gray(60)", "-fill", "gray(200)", "-draw", "rectangle 0,0 49,49", "-define", "png:color-type=0", "{tmp:far-d.png}"],
+]
+run    = ["blend", "--base", "{tmp:base.png}", "--base-depth", "{tmp:base-d.png}", "--base-near", "1", "--base-far", "2",
+  "--layer", "{tmp:far.png}:{tmp:far-d.png}:1:2:0.45098:2", "--out", "{tmp:out.png}"]
+metric = "pixel"
+params = { image = "{tmp:out.png}", at = "0.75,0.5", color = "#bfbfc6" }
+max    = 0.002
+

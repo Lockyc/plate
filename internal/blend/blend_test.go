@@ -1,0 +1,214 @@
+package blend
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/lockyc/plate/internal/raster"
+)
+
+func writePNG(t *testing.T, path string, img image.Image) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func solid(c color.NRGBA) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	for x := range 2 {
+		img.SetNRGBA(x, 0, c)
+	}
+	return img
+}
+
+func gray16(a, b uint16) *image.Gray16 {
+	img := image.NewGray16(image.Rect(0, 0, 2, 1))
+	img.SetGray16(0, 0, color.Gray16{Y: a})
+	img.SetGray16(1, 0, color.Gray16{Y: b})
+	return img
+}
+
+func TestReadDepth(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "d16.png"), gray16(65535, 0))
+	g8 := image.NewGray(image.Rect(0, 0, 2, 1))
+	g8.SetGray(0, 0, color.Gray{Y: 1})
+	writePNG(t, filepath.Join(dir, "d8.png"), g8)
+
+	d, err := ReadDepth(filepath.Join(dir, "d16.png"), 2, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.M[0] != 2 || !math.IsInf(d.M[1], 1) {
+		t.Errorf("16-bit: white is near, 0 is no geometry; got %v", d.M)
+	}
+	d, err = ReadDepth(filepath.Join(dir, "d8.png"), 2, 10)
+	if err != nil || d.M[0] != 10 || !math.IsInf(d.M[1], 1) {
+		t.Errorf("8-bit: 1 is far; got %v, %v", d, err)
+	}
+	writePNG(t, filepath.Join(dir, "rgb.png"), solid(color.NRGBA{A: 255}))
+	if _, err := ReadDepth(filepath.Join(dir, "rgb.png"), 0, 1); err == nil || !strings.Contains(err.Error(), "grayscale") {
+		t.Errorf("a colour PNG as depth: %v", err)
+	}
+}
+
+func rgba64(img *image.NRGBA) *image.RGBA64 {
+	out := image.NewRGBA64(img.Bounds())
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			out.Set(x, y, img.NRGBAAt(x, y))
+		}
+	}
+	return out
+}
+
+func depthOf(near, far float64, a, b uint16) *Depth {
+	d := &Depth{W: 2, H: 1, M: make([]float64, 2)}
+	for i, v := range []uint16{a, b} {
+		if v == 0 {
+			d.M[i] = math.Inf(1)
+		} else {
+			d.M[i] = far - float64(v-1)/65534*(far-near)
+		}
+	}
+	return d
+}
+
+func TestComposite(t *testing.T) {
+	base := rgba64(solid(color.NRGBA{200, 200, 200, 255}))
+	// Pixel 0: base at depth 5 (v=32768 of 1..10 is about 5.5). Pixel 1: no geometry.
+	bd := depthOf(1, 10, 32768, 0)
+	front := Layer{rgba64(solid(color.NRGBA{100, 0, 0, 255})), depthOf(1, 10, 65535, 65535), 0.5, 1}
+	out, err := Composite(base, bd, []Layer{front})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{150, 100, 100, 255}) {
+		t.Errorf("a layer in front lands at its alpha: %v", c)
+	}
+	if c := out.NRGBAAt(1, 0); c != (color.NRGBA{150, 100, 100, 255}) {
+		t.Errorf("over no base geometry the layer still lands: %v", c)
+	}
+
+	behind := Layer{rgba64(solid(color.NRGBA{100, 0, 0, 255})), depthOf(1, 10, 100, 0), 0.5, 1}
+	out, _ = Composite(base, bd, []Layer{behind})
+	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{200, 200, 200, 255}) {
+		t.Errorf("a layer behind the base must not show: %v", c)
+	}
+	if c := out.NRGBAAt(1, 0); c != (color.NRGBA{200, 200, 200, 255}) {
+		t.Errorf("a layer with no geometry must not show: %v", c)
+	}
+
+	two := front
+	two.Layers = 2
+	out, _ = Composite(base, bd, []Layer{two})
+	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{125, 50, 50, 255}) {
+		t.Errorf("two faces at 0.5 are 0.75: %v", c)
+	}
+}
+
+func TestCompositeOrderIsFarToNear(t *testing.T) {
+	base := rgba64(solid(color.NRGBA{0, 0, 0, 255}))
+	bd := depthOf(1, 10, 1, 1)
+	red := Layer{rgba64(solid(color.NRGBA{255, 0, 0, 255})), depthOf(1, 10, 20000, 20000), 0.5, 1}
+	blue := Layer{rgba64(solid(color.NRGBA{0, 0, 255, 255})), depthOf(1, 10, 40000, 40000), 0.5, 1}
+	want := color.NRGBA{64, 0, 128, 255} // blue is nearer, so on top
+	for _, ls := range [][]Layer{{red, blue}, {blue, red}} {
+		out, err := Composite(base, bd, ls)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := out.NRGBAAt(0, 0); c != want {
+			t.Errorf("got %v, want %v whatever the argument order", c, want)
+		}
+	}
+}
+
+func TestCompositeTransparentBase(t *testing.T) {
+	base := rgba64(solid(color.NRGBA{}))
+	bd := depthOf(1, 10, 0, 0)
+	l := Layer{rgba64(solid(color.NRGBA{100, 50, 0, 255})), depthOf(1, 10, 5, 0), 0.5, 1}
+	out, _ := Composite(base, bd, []Layer{l})
+	if c := out.NRGBAAt(0, 0); c != (color.NRGBA{100, 50, 0, 128}) {
+		t.Errorf("a layer on a transparent base keeps its colour at its alpha: %v", c)
+	}
+	if c := out.NRGBAAt(1, 0); c.A != 0 {
+		t.Errorf("no geometry anywhere stays transparent: %v", c)
+	}
+}
+
+func TestCompositeSizeMismatch(t *testing.T) {
+	base := rgba64(solid(color.NRGBA{A: 255}))
+	if _, err := Composite(base, &Depth{W: 3, H: 1, M: make([]float64, 3)}, nil); err == nil {
+		t.Error("a base depth of another size was accepted")
+	}
+}
+
+func TestParseLayer(t *testing.T) {
+	img, d, near, far, a, n, err := parseLayer("a.png:b.png:1.5:9:0.4:2")
+	if err != nil || img != "a.png" || d != "b.png" || near != 1.5 || far != 9 || a != 0.4 || n != 2 {
+		t.Errorf("full spec: %v %v %v %v %v %v %v", img, d, near, far, a, n, err)
+	}
+	if _, _, _, _, _, n, err := parseLayer("a.png:b.png:1:9:0.4"); err != nil || n != 1 {
+		t.Errorf("layers default to 1: %d %v", n, err)
+	}
+	for _, bad := range []string{"a.png", "a:b:1:2", "a:b:x:2:0.5", "a:b:1:2:1.5", "a:b:1:2:0.5:0", "a:b:1:2:0.5:1.5", "a:b:1:NaN:0.5"} {
+		if _, _, _, _, _, _, err := parseLayer(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestMain(t *testing.T) {
+	dir := t.TempDir()
+	p := func(n string) string { return filepath.Join(dir, n) }
+	writePNG(t, p("base.png"), solid(color.NRGBA{200, 200, 200, 255}))
+	writePNG(t, p("bd.png"), gray16(32768, 0))
+	writePNG(t, p("l.png"), solid(color.NRGBA{100, 0, 0, 255}))
+	writePNG(t, p("ld.png"), gray16(65535, 65535))
+
+	var o, e bytes.Buffer
+	code := Main(context.Background(), []string{"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10",
+		"--layer", p("l.png") + ":" + p("ld.png") + ":1:10:0.5", "--out", p("out.png")}, &o, &e)
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, e.String())
+	}
+	got, err := raster.Load(p("out.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _, _, _ := got.At(0, 0).RGBA(); r>>8 != 150 {
+		t.Errorf("red %d, want 150", r>>8)
+	}
+
+	for name, args := range map[string][]string{
+		"no out":       {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10"},
+		"no base-near": {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-far", "10", "--out", p("x.png")},
+		"inverted":     {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "10", "--base-far", "1", "--out", p("x.png")},
+		"bad layer":    {"--base", p("base.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--layer", "nope", "--out", p("x.png")},
+	} {
+		if code := Main(context.Background(), args, &o, &e); code != 2 {
+			t.Errorf("%s: code %d, want 2", name, code)
+		}
+	}
+	if code := Main(context.Background(), []string{"--base", p("missing.png"), "--base-depth", p("bd.png"), "--base-near", "1", "--base-far", "10", "--out", p("x.png")}, &o, &e); code != 1 {
+		t.Errorf("missing base: code %d, want 1", code)
+	}
+	if _, err := os.Stat(p("x.png")); err == nil {
+		t.Error("a refused run wrote its output")
+	}
+}
