@@ -58,7 +58,7 @@ type Asset struct {
 	URL, SHA256, Bin string
 }
 
-const chsVersion = "154.0.8037.92"
+const chsVersion = "158.0.8127.107"
 
 func chs(platform, sha string) Asset {
 	return Asset{
@@ -154,9 +154,9 @@ var Engines = []Engine{
 	{
 		Name: "chrome-headless-shell", Kind: Managed,
 		Download: &Download{Version: chsVersion, Assets: map[string]Asset{
-			"darwin/arm64": chs("mac-arm64", "77da14e75d7f2568e6f7898d3df7cdc6faac74b15e903b2c9d486ebb6ca9b929"),
-			"darwin/amd64": chs("mac-x64", "a54292aaacbb77f76f6ef47558e7c51ab884044e0adacca315567f83c060bcc4"),
-			"linux/amd64":  chs("linux64", "636aa5c79f2693632e9921b8bbb050038ba11672e02346c06c20f991aed096f9"),
+			"darwin/arm64": chs("mac-arm64", "9ab7c86e4bee7ad5d0d6ae4eb7f23ebf82392cb404ed1e92664095bd152265e7"),
+			"darwin/amd64": chs("mac-x64", "342b6f94805bc36cfd19118e34991d8416956d79189cf027c6c1fd74d75b91b7"),
+			"linux/amd64":  chs("linux64", "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af"),
 		}},
 		UsedBy: []string{"render", "build", "doc", "slides", "clip", "animate", "icon", "walkthrough"},
 	},

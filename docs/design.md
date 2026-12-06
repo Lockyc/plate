@@ -298,7 +298,7 @@ colours, or renders what it is given.
     Frame 0 waits for the load event, `document.fonts.ready` and no pending
     loads. This is the one route that is exact on macOS: Chrome refuses
     `HeadlessExperimental.beginFrame` there ("BeginFrameControl is not
-    supported on MacOS yet", chrome-headless-shell 154), and its virtual
+    supported on MacOS yet", chrome-headless-shell), and its virtual
     time advanced a 33.3 ms budget by about 50 ms a frame, while the clock
     put a CSS animation and a requestAnimationFrame loop at their exact
     positions on every frame, at about 40 ms a frame for a 600×300 page.

@@ -50,6 +50,16 @@ stderr = "@page"
 absent = ["{tmp:p.pdf}"]
 
 [[case]]
+name   = "render-first-line-layout"
+why    = "plate's Chromium must lay a ::first-line block out as the current stable Chrome does: a stacked headline whose ::first-line is smaller than the block leaves the content below it at the same height Chrome's own render gives, not 40 px lower"
+files  = { "page.html" = '''<!doctype html><style>html,body{margin:0;background:#fff}h1{margin:0;font:800 100px/0.88 sans-serif;color:#000;width:600px}h1::first-line{font-size:54px}#bar{height:20px;background:#0c0}</style><h1>FIRST<br>SECONDWORD</h1><div id="bar"></div>''' }
+run    = ["render", "--size", "700x200", "--png", "{tmp:p.png}", "{tmp:page.html}"]
+metric = "pixel"
+params = { image = "{tmp:p.png}", at = "0.5,0.7337", color = "#00cc00" }
+max    = 0.02
+
+
+[[case]]
 name   = "press-clean-master"
 why    = "a Chrome PDF with text, a photo and brand colours presses to outlined CMYK that passes its own soft proof"
 files  = { "page.html" = '''<!doctype html><style>@page{size:1200px 896px;margin:0}html,body{margin:0;width:1200px;height:896px}body{background:#fdfcf1;font:bold 96px sans-serif;color:#062d5f}img{width:600px;height:400px;display:block}.bar{position:absolute;bottom:0;width:100%;height:100px;background:#f7a81b;color:#062d5f;font-size:40px}</style><p>Sample heading</p><img src="photo.jpg"><div class="bar">Footer text, 1 Example St</div>''' }
