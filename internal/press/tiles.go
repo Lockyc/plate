@@ -48,9 +48,10 @@ func (m matrix) inverse() (matrix, bool) {
 
 // tile is a paint-type-1 tiling pattern: its object, matrix and tile box.
 type tile struct {
-	obj  string
-	m    matrix
-	bbox [4]float64
+	obj          string
+	m            matrix
+	bbox         [4]float64
+	xstep, ystep float64
 }
 
 // numbers matches key and n numbers in an array after it.
@@ -64,6 +65,10 @@ var (
 	matrixRe    = numbers("Matrix", 6)
 	bboxRe      = numbers("BBox", 4)
 	tileKeys    = regexp.MustCompile(`(?m)^\s*/(PatternType|PaintType|TilingType|XStep|YStep)\s+[-\d.]+\n`)
+	stepRe      = func(axis string) *regexp.Regexp { return regexp.MustCompile(`/` + axis + `Step\s+(-?[\d.]+)`) }
+	xstepRe     = stepRe("X")
+	ystepRe     = stepRe("Y")
+	matrixKey   = regexp.MustCompile(`(?s)\s*/Matrix\s*\[[^\]]*\]`)
 	typePattern = regexp.MustCompile(`/Type\s*/Pattern\b`)
 	patternDict = regexp.MustCompile(`/Pattern\s*<<([^>]*)>>`)
 	nameRef     = regexp.MustCompile(`(/[^\s/<>\[\]()]+)\s+(\d+) 0 R`)
@@ -115,7 +120,10 @@ func tilesOf(qdf []byte) map[string]tile {
 			continue
 		}
 		t := tile{obj: sd.obj}
-		if floats(matrixRe, dict, t.m[:]) && floats(bboxRe, dict, t.bbox[:]) {
+		var steps [2]float64
+		if floats(matrixRe, dict, t.m[:]) && floats(bboxRe, dict, t.bbox[:]) &&
+			floats(xstepRe, dict, steps[:1]) && floats(ystepRe, dict, steps[1:]) {
+			t.xstep, t.ystep = steps[0], steps[1]
 			out[t.obj] = t
 		}
 	}
@@ -217,33 +225,65 @@ func patternNames(owner []byte, objs map[string][]byte) map[string]string {
 	return names
 }
 
+// maxInstances bounds the draws of one repeating fill; a fill needing more
+// stays a pattern.
+const maxInstances = 4000
+
+// gstate is the part of the graphics state tileFills follows: the CTM and the
+// bounding box, in the stream's own space, of the clip.
+type gstate struct {
+	ctm  matrix
+	clip [4]float64
+}
+
 // tileFills rewrites the fills of tiles in the content s, whose visible area
-// is shown, noting in used the tiles it drew as forms.
+// is shown, noting in used the tiles it drew as forms. A fill of a repeating
+// tile draws the form once per cell its visible area meets.
 func tileFills(s []byte, shown [4]float64, all map[string]tile, names map[string]string, used map[string]bool) ([]byte, int) {
 	type edit struct {
 		from, to int
 		text     string
 	}
 	var (
-		edits    []edit
-		ctm      = identity
-		saved    []matrix
-		fill     string // the object of the tile the fill colour is
-		pathFrom = -1
-		points   [][2]float64 // the path's points, in user space
-		bounded  bool         // whether points holds all of them
+		edits       []edit
+		st          = gstate{identity, shown}
+		saved       []gstate
+		fill        string // the object of the tile the fill colour is
+		pathFrom    = -1
+		points      [][2]float64 // the path's points, in user space
+		bounded     bool         // whether points holds all of them
+		pendingClip bool         // W or W* is set for the path
 	)
 	num := func(b []byte) (float64, bool) {
 		v, err := strconv.ParseFloat(string(b), 64)
 		return v, err == nil
 	}
+	// pathBox is the path's bounding box in the stream's space, or everything
+	// the stream shows when the path is not bounded.
+	pathBox := func() [4]float64 {
+		if !bounded || len(points) == 0 {
+			return shown
+		}
+		box := [4]float64{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}
+		for _, p := range points {
+			x, y := st.ctm.apply(p[0], p[1])
+			box = [4]float64{math.Min(box[0], x), math.Min(box[1], y), math.Max(box[2], x), math.Max(box[3], y)}
+		}
+		return box
+	}
+	endPath := func() {
+		if pendingClip && pathFrom >= 0 {
+			st.clip = intersect(st.clip, pathBox())
+		}
+		pendingClip, pathFrom = false, -1
+	}
 	scanOps(s, func(op string, args [][]byte, start, end int) {
 		switch op {
 		case "q":
-			saved = append(saved, ctm)
+			saved = append(saved, st)
 		case "Q":
 			if len(saved) > 0 {
-				ctm, saved = saved[len(saved)-1], saved[:len(saved)-1]
+				st, saved = saved[len(saved)-1], saved[:len(saved)-1]
 			}
 		case "cm":
 			var m matrix
@@ -252,14 +292,14 @@ func tileFills(s []byte, shown [4]float64, all map[string]tile, names map[string
 				m[i], ok = num(args[i])
 			}
 			if ok {
-				ctm = m.then(ctm)
+				st.ctm = m.then(st.ctm)
 			} else {
-				ctm = matrix{math.NaN()}
+				st.ctm = matrix{math.NaN()}
 			}
 		case "cs", "sc", "g", "rg", "k":
-			fill, pathFrom = "", -1
+			fill, pathFrom, pendingClip = "", -1, false
 		case "scn":
-			fill, pathFrom = "", -1
+			fill, pathFrom, pendingClip = "", -1, false
 			if len(args) == 1 && len(args[0]) > 0 && args[0][0] == '/' {
 				fill = names[string(args[0])]
 			}
@@ -286,23 +326,32 @@ func tileFills(s []byte, shown [4]float64, all map[string]tile, names map[string
 			default:
 				bounded = false
 			}
+		case "W", "W*":
+			pendingClip = pathFrom >= 0
+		case "n":
+			endPath()
 		case "f", "F", "f*":
 			t, isTile := all[fill]
-			inv, invertible := ctm.inverse()
-			if isTile && pathFrom >= 0 && invertible && holds(t, ctm, points, bounded, shown) {
-				clip := "W"
-				if op == "f*" {
-					clip = "W*"
+			inv, invertible := st.ctm.inverse()
+			if isTile && pathFrom >= 0 && invertible {
+				if cells, ok := instances(t, intersect(intersect(shown, st.clip), pathBox())); ok {
+					clip := "W"
+					if op == "f*" {
+						clip = "W*"
+					}
+					text := "q\n" + string(s[pathFrom:start]) + clip + " n\n"
+					for _, c := range cells {
+						text += "q\n" + cmOf(matrix{1, 0, 0, 1, c[0], c[1]}.then(t.m).then(inv)) + "\n/PlateTile" + t.obj + " Do\nQ\n"
+					}
+					edits = append(edits, edit{pathFrom, end, text + "Q"})
+					used[t.obj] = true
 				}
-				edits = append(edits, edit{pathFrom, end, "q\n" + string(s[pathFrom:start]) + clip + " n\n" +
-					cmOf(inv) + "\n/PlateTile" + t.obj + " Do\nQ"})
-				used[t.obj] = true
 			}
-			pathFrom = -1
+			endPath()
 		default:
 			// Any other operator ends the path or uses it in a way that is
 			// not a plain fill.
-			pathFrom = -1
+			pathFrom, pendingClip = -1, false
 		}
 	})
 	if len(edits) == 0 {
@@ -330,38 +379,56 @@ func cmOf(m matrix) string {
 	return b.String() + "cm"
 }
 
-// holds reports whether tile t's box spans what a fill of the path shows: the
-// path's bounding box under ctm cut to the area the stream shows (all of it
-// when the path is not bounded), to half a unit. Nothing outside the one tile
-// is then seen, so one draw of the form is the pattern.
-func holds(t tile, ctm matrix, points [][2]float64, bounded bool, shown [4]float64) bool {
+func intersect(a, b [4]float64) [4]float64 {
+	return [4]float64{math.Max(a[0], b[0]), math.Max(a[1], b[1]), math.Min(a[2], b[2]), math.Min(a[3], b[3])}
+}
+
+// instances is the pattern-space offsets of the cells of tile t that a fill
+// showing box (in the stream's space) meets, and false when the tile cannot
+// stand in for the fill: cells overlap, or there are more than maxInstances.
+// A box with nothing in it needs none.
+func instances(t tile, box [4]float64) ([][2]float64, bool) {
+	if box[0] >= box[2] || box[1] >= box[3] {
+		return nil, true
+	}
 	inv, ok := t.m.inverse()
 	if !ok {
-		return false
+		return nil, false
 	}
-	box := shown
-	if bounded {
-		if len(points) == 0 {
-			return false
-		}
-		lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
-		for _, p := range points {
-			x, y := ctm.apply(p[0], p[1])
-			lo = [2]float64{math.Min(lo[0], x), math.Min(lo[1], y)}
-			hi = [2]float64{math.Max(hi[0], x), math.Max(hi[1], y)}
-		}
-		box = [4]float64{math.Max(lo[0], shown[0]), math.Max(lo[1], shown[1]), math.Min(hi[0], shown[2]), math.Min(hi[1], shown[3])}
-		if box[0] > box[2] || box[1] > box[3] {
-			return true // nothing of it is shown
-		}
-	}
+	lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 	for _, c := range [][2]float64{{box[0], box[1]}, {box[2], box[1]}, {box[0], box[3]}, {box[2], box[3]}} {
 		x, y := inv.apply(c[0], c[1])
-		if math.IsNaN(x) || x < t.bbox[0]-0.5 || y < t.bbox[1]-0.5 || x > t.bbox[2]+0.5 || y > t.bbox[3]+0.5 {
-			return false
+		if math.IsNaN(x) || math.IsNaN(y) {
+			return nil, false
+		}
+		lo = [2]float64{math.Min(lo[0], x), math.Min(lo[1], y)}
+		hi = [2]float64{math.Max(hi[0], x), math.Max(hi[1], y)}
+	}
+	const eps = 0.5
+	bw, bh := t.bbox[2]-t.bbox[0], t.bbox[3]-t.bbox[1]
+	cells := func(l, h, b0, b1, step float64) (int, int) {
+		return int(math.Ceil((l - b1 - eps) / step)), int(math.Floor((h - b0 + eps) / step))
+	}
+	if t.xstep < bw-eps || t.ystep < bh-eps || t.xstep <= 0 || t.ystep <= 0 {
+		// Overlapping cells draw in an order a form per cell would not keep,
+		// unless the one cell is all there is.
+		if lo[0] >= t.bbox[0]-eps && hi[0] <= t.bbox[2]+eps && lo[1] >= t.bbox[1]-eps && hi[1] <= t.bbox[3]+eps {
+			return [][2]float64{{0, 0}}, true
+		}
+		return nil, false
+	}
+	i0, i1 := cells(lo[0], hi[0], t.bbox[0], t.bbox[2], t.xstep)
+	j0, j1 := cells(lo[1], hi[1], t.bbox[1], t.bbox[3], t.ystep)
+	if n := (i1 - i0 + 1) * (j1 - j0 + 1); n <= 0 || n > maxInstances {
+		return nil, n <= 0
+	}
+	var out [][2]float64
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			out = append(out, [2]float64{float64(i) * t.xstep, float64(j) * t.ystep})
 		}
 	}
-	return true
+	return out, true
 }
 
 // asForms turns each used tile into a form XObject in place, and lists it
@@ -375,7 +442,12 @@ func asForms(qdf []byte, used map[string]bool) ([]byte, error) {
 		if !used[sd.obj] {
 			continue
 		}
+		// The form's Matrix is the identity: each draw's cm carries the
+		// pattern matrix and the cell's offset.
 		dict := tileKeys.ReplaceAll(qdf[sd.from:sd.to], nil)
+		if m := matrixKey.FindIndex(dict); m != nil {
+			dict = append(append([]byte{}, dict[:m[0]]...), dict[m[1]:]...)
+		}
 		dict = typePattern.ReplaceAll(dict, []byte("/Subtype /Form\n  /Type /XObject"))
 		out = append(append(out, qdf[at:sd.from]...), dict...)
 		at = sd.to

@@ -202,12 +202,13 @@ colours, or renders what it is given.
   K-only fill (`kOnly`), whether the source or a `--cmyk` drew it so, is set
   to overprint, unless `--knockout` or the file is flattened. Transparency
   stays live unless `flattens` finds a tiling pattern holding it. Chrome
-  writes a gradient or background image as one tile as large as the page,
-  filled once, so `withTileForms` first turns each such pattern into a form
-  XObject and each fill into a clip and a draw of the form (`prepared`);
-  text stays vector and no pattern is left for Quartz to misplace. A fill
-  that one tile cannot be shown to hold (a repeating background) stays a
-  pattern, and then the whole file is flattened: each page with
+  writes a gradient or background image as a tiling pattern, so
+  `withTileForms` first turns each such pattern into a form XObject and each
+  fill into a clip and one draw of the form per cell the fill's visible area
+  (path, clip and page or form box) meets (`prepared`); text stays vector
+  and no pattern is left for Quartz to misplace. A fill needing more than
+  `maxInstances` cells, or over cells that overlap, stays a pattern, and then
+  the whole file is flattened: each page with
   transparency becomes one CMYK image at `--max-ppi`, its text included.
   The result is
   checked for no fonts, no RGB, unchanged page boxes, any overprint it set and
