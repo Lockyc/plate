@@ -126,14 +126,6 @@ func TestWithTileFormsDrawsARepeatPerCell(t *testing.T) {
 	}
 }
 
-func TestWithTileFormsClipsToTheCurrentClip(t *testing.T) {
-	// The fill reaches past the tile, but a clip of 10..30 keeps it inside.
-	q := strings.Replace(tileQDF("10 10 280 80 re", "0 0 100 100"), "/Pattern cs/P6 scn", "0 0 40 100 re W n\n/Pattern cs/P6 scn", 1)
-	if _, n, err := withTileForms([]byte(q)); err != nil || n != 1 {
-		t.Errorf("n %d, err %v", n, err)
-	}
-}
-
 func TestWithTileFormsLeavesWhatItCannotProve(t *testing.T) {
 	for name, q := range map[string]string{
 		// Cells that overlap draw in an order a form per cell would not keep.
@@ -162,5 +154,37 @@ func TestMatrixInverse(t *testing.T) {
 	}
 	if _, ok := (matrix{1, 2, 2, 4, 0, 0}).inverse(); ok {
 		t.Error("a singular matrix inverted")
+	}
+}
+
+func TestWithTileFormsCountsOnlyWhatTheClipShows(t *testing.T) {
+	// One-unit cells over an 80 by 80 fill would take 6400 draws, past
+	// maxInstances; a clip to x 0..40 leaves 32 by 82 cells.
+	q := strings.NewReplacer("/XStep 102", "/XStep 1", "/YStep 102", "/YStep 1").Replace(tileQDF("10 10 80 80 re", "0 0 1 1"))
+	if _, n, _ := withTileForms([]byte(q)); n != 0 {
+		t.Fatalf("unclipped: n %d, want 0", n)
+	}
+	q = strings.Replace(q, "/Pattern cs/P6 scn", "0 0 40 100 re W n\n/Pattern cs/P6 scn", 1)
+	out, n, err := withTileForms([]byte(q))
+	if err != nil || n != 1 {
+		t.Fatalf("clipped: n %d, err %v", n, err)
+	}
+	if got := strings.Count(string(out), "/PlateTile5 Do"); got != 32*82 {
+		t.Errorf("%d draws, want %d", got, 32*82)
+	}
+}
+
+func TestInstancesRefusesOverlappingCells(t *testing.T) {
+	// A neighbour cell 50 units over paints into this one's box too.
+	q := strings.Replace(tileQDF("10 10 80 80 re", "0 0 100 100"), "/XStep 102", "/XStep 50", 1)
+	if out, n, err := withTileForms([]byte(q)); err != nil || n != 0 || string(out) != q {
+		t.Errorf("n %d, err %v, changed %v", n, err, string(out) != q)
+	}
+}
+
+func TestInstancesCapsEachAxisBeforeMultiplying(t *testing.T) {
+	tl := tile{obj: "1", m: identity, bbox: [4]float64{0, 0, 1e-12, 1e-12}, xstep: 1e-12, ystep: 1e-12}
+	if cells, ok := instances(tl, [4]float64{0, 0, 100, 100}); ok || cells != nil {
+		t.Errorf("ok %v, %d cells for 1e14 by 1e14", ok, len(cells))
 	}
 }

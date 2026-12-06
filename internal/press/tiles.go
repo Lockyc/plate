@@ -410,17 +410,17 @@ func instances(t tile, box [4]float64) ([][2]float64, bool) {
 		return int(math.Ceil((l - b1 - eps) / step)), int(math.Floor((h - b0 + eps) / step))
 	}
 	if t.xstep < bw-eps || t.ystep < bh-eps || t.xstep <= 0 || t.ystep <= 0 {
-		// Overlapping cells draw in an order a form per cell would not keep,
-		// unless the one cell is all there is.
-		if lo[0] >= t.bbox[0]-eps && hi[0] <= t.bbox[2]+eps && lo[1] >= t.bbox[1]-eps && hi[1] <= t.bbox[3]+eps {
-			return [][2]float64{{0, 0}}, true
-		}
+		// Cells that overlap paint into one another's boxes in an order a
+		// form per cell would not keep.
 		return nil, false
 	}
 	i0, i1 := cells(lo[0], hi[0], t.bbox[0], t.bbox[2], t.xstep)
 	j0, j1 := cells(lo[1], hi[1], t.bbox[1], t.bbox[3], t.ystep)
-	if n := (i1 - i0 + 1) * (j1 - j0 + 1); n <= 0 || n > maxInstances {
-		return nil, n <= 0
+	// Each axis is held to the cap before the product, which could overflow.
+	if nx, ny := i1-i0+1, j1-j0+1; nx <= 0 || ny <= 0 {
+		return nil, true
+	} else if nx > maxInstances || ny > maxInstances || nx*ny > maxInstances {
+		return nil, false
 	}
 	var out [][2]float64
 	for j := j0; j <= j1; j++ {
