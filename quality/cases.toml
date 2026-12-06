@@ -58,7 +58,6 @@ metric = "pixel"
 params = { image = "{tmp:p.png}", at = "0.5,0.7337", color = "#00cc00" }
 max    = 0.02
 
-
 [[case]]
 name   = "press-clean-master"
 why    = "a Chrome PDF with text, a photo and brand colours presses to outlined CMYK that passes its own soft proof"
@@ -194,10 +193,49 @@ params = { pdf = "{tmp:press.pdf}", ref = "{tmp:ref/page-1.png}" }
 max    = 0.05
 
 [[case]]
-name   = "press-flattened-black-text"
-why    = "a flattened page with --cmyk black text presses: its text is part of the one image flattening makes, so it stays knocked out rather than failing an overprint it could never keep"
-files  = { "page.html" = '''<!doctype html><style>@page{size:1120px 1584px;margin:0}html,body{margin:0;width:1120px;height:1584px}body{background:#fff;font:bold 120px sans-serif;color:#000000}.panel{position:absolute;inset:24px;border-radius:24px;background:radial-gradient(90% 60% at 105% -5%,#1d8fd6 0%,transparent 70%),radial-gradient(80% 55% at -5% 105%,#f7a81b 0%,transparent 70%),#e3f1f6}.card{position:absolute;left:160px;right:160px;top:620px;height:300px;background:#f7a81b;border:6px solid #062d5f;border-radius:28px;display:flex;align-items:center;justify-content:center}</style><div class="panel"></div><div class="card">Sample</div>''' }
+name   = "press-tile-keeps-vector-text"
+why    = "a page whose only transparency is a Chrome gradient tile must press with its small text still vector: flattened to one 450 ppi image the text region proofs at 0.106 and the foot band at 0.041, vector 0.091 and 0.036"
+files  = { "page.html" = '''<!doctype html><style>@page{size:1120px 1584px;margin:0}html,body{margin:0;width:1120px;height:1584px}body{background:#fff;font:bold 120px sans-serif;color:#062d5f}.panel{position:absolute;inset:24px;border-radius:24px;background:radial-gradient(90% 60% at 105% -5%,#1d8fd6 0%,transparent 70%),radial-gradient(80% 55% at -5% 105%,#f7a81b 0%,transparent 70%),#e3f1f6}.card{position:absolute;left:160px;right:160px;top:620px;height:300px;background:#fff;border:6px solid #062d5f;border-radius:28px;display:flex;align-items:center;justify-content:center}.small{position:absolute;left:60px;right:60px;top:1010px;font:15px/1.4 sans-serif;font-weight:400}.foot{position:absolute;left:0;right:0;bottom:0;height:190px;background:#062d5f;color:#fff;font:14px/1.5 sans-serif}.foot p{margin:60px 60px 0}</style><div class="panel"></div><div class="card">Sample</div><div class="small">Small body text set over the gradient panel: lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</div><div class="foot"><p>Footer band, 14px white on navy: 1 Example Street, Exampleton 0000. Authorised by A. Person, 1 Example Street, Exampleton.</p></div>''' }
 setup  = [
+  ["plate", "render", "--size", "1120x1584", "--pdf", "{tmp:src.pdf}", "{tmp:page.html}"],
+]
+run    = ["press", "--icc", "{asset:Coated_Fogra39L_VIGC_300.icc}", "--max-rmse", "0.033", "--region", "0.04,0.63,0.9,0.05:0.095", "--region", "0,0.88,1,0.12:0.038", "{tmp:src.pdf}", "{tmp:press.pdf}"]
+stdout = "redrawn as a form"
+
+[[case]]
+name   = "press-tile-bytes"
+why    = "the master of a page with a Chrome gradient tile must stay near the vector size, 220 KB: one flattened 450 ppi image of it is 805 KB"
+files  = { "page.html" = '''<!doctype html><style>@page{size:1120px 1584px;margin:0}html,body{margin:0;width:1120px;height:1584px}body{background:#fff;font:bold 120px sans-serif;color:#062d5f}.panel{position:absolute;inset:24px;border-radius:24px;background:radial-gradient(90% 60% at 105% -5%,#1d8fd6 0%,transparent 70%),radial-gradient(80% 55% at -5% 105%,#f7a81b 0%,transparent 70%),#e3f1f6}.card{position:absolute;left:160px;right:160px;top:620px;height:300px;background:#fff;border:6px solid #062d5f;border-radius:28px;display:flex;align-items:center;justify-content:center}.small{position:absolute;left:60px;right:60px;top:1010px;font:15px/1.4 sans-serif;font-weight:400}.foot{position:absolute;left:0;right:0;bottom:0;height:190px;background:#062d5f;color:#fff;font:14px/1.5 sans-serif}.foot p{margin:60px 60px 0}</style><div class="panel"></div><div class="card">Sample</div><div class="small">Small body text set over the gradient panel: lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</div><div class="foot"><p>Footer band, 14px white on navy: 1 Example Street, Exampleton 0000. Authorised by A. Person, 1 Example Street, Exampleton.</p></div>''' }
+setup  = [
+  ["plate", "render", "--size", "1120x1584", "--pdf", "{tmp:src.pdf}", "{tmp:page.html}"],
+]
+run    = ["press", "--icc", "{asset:Coated_Fogra39L_VIGC_300.icc}", "{tmp:src.pdf}", "{tmp:press.pdf}"]
+metric = "bytes"
+params = { image = "{tmp:press.pdf}" }
+max    = 300000
+
+[[case]]
+name   = "press-tile-quartz"
+os     = "darwin"
+why    = "the redrawn gradient must show in macOS Preview where the source has it: left as live tiling patterns Quartz scores 0.221, flattened 0.054, redrawn as forms 0.041"
+files  = { "page.html" = '''<!doctype html><style>@page{size:1120px 1584px;margin:0}html,body{margin:0;width:1120px;height:1584px}body{background:#fff;font:bold 120px sans-serif;color:#062d5f}.panel{position:absolute;inset:24px;border-radius:24px;background:radial-gradient(90% 60% at 105% -5%,#1d8fd6 0%,transparent 70%),radial-gradient(80% 55% at -5% 105%,#f7a81b 0%,transparent 70%),#e3f1f6}.card{position:absolute;left:160px;right:160px;top:620px;height:300px;background:#fff;border:6px solid #062d5f;border-radius:28px;display:flex;align-items:center;justify-content:center}.small{position:absolute;left:60px;right:60px;top:1010px;font:15px/1.4 sans-serif;font-weight:400}.foot{position:absolute;left:0;right:0;bottom:0;height:190px;background:#062d5f;color:#fff;font:14px/1.5 sans-serif}.foot p{margin:60px 60px 0}</style><div class="panel"></div><div class="card">Sample</div><div class="small">Small body text set over the gradient panel: lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</div><div class="foot"><p>Footer band, 14px white on navy: 1 Example Street, Exampleton 0000. Authorised by A. Person, 1 Example Street, Exampleton.</p></div>''' }
+setup  = [
+  ["plate", "render", "--size", "1120x1584", "--pdf", "{tmp:src.pdf}", "{tmp:page.html}"],
+]
+run    = ["press", "--icc", "{asset:Coated_Fogra39L_VIGC_300.icc}", "{tmp:src.pdf}", "{tmp:press.pdf}"]
+post   = [
+  ["plate", "pdf", "pages", "--dpi", "72", "--out", "{tmp:ref}", "{tmp:src.pdf}"],
+]
+metric = "quartz-rmse"
+params = { pdf = "{tmp:press.pdf}", ref = "{tmp:ref/page-1.png}" }
+max    = 0.045
+
+[[case]]
+name   = "press-flattened-black-text"
+why    = "a flattened page with --cmyk black text presses: its text is part of the one image flattening makes, so it stays knocked out rather than failing an overprint it could never keep; a repeating transparent background tile is a pattern no form can stand in for, so it flattens"
+files  = { "page.html" = '''<!doctype html><style>@page{size:1120px 1584px;margin:0}html,body{margin:0;width:1120px;height:1584px}body{background:#fff;font:bold 120px sans-serif;color:#000000}.panel{position:absolute;inset:24px;border-radius:24px;background:url(tile.png) repeat,#e3f1f6}.card{position:absolute;left:160px;right:160px;top:620px;height:300px;background:#f7a81b;border:6px solid #062d5f;border-radius:28px;display:flex;align-items:center;justify-content:center}</style><div class="panel"></div><div class="card">Sample</div>''' }
+setup  = [
+  ["magick", "-size", "48x48", "xc:none", "-fill", "rgba(29,143,214,0.5)", "-draw", "circle 24,24 24,6", "{tmp:tile.png}"],
   ["plate", "render", "--size", "1120x1584", "--pdf", "{tmp:src.pdf}", "{tmp:page.html}"],
 ]
 run    = ["press", "--icc", "{asset:Coated_Fogra39L_VIGC_300.icc}", "--cmyk", "000000=0,0,0,100", "{tmp:src.pdf}", "{tmp:press.pdf}"]

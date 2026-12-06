@@ -3,6 +3,7 @@ package press
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -105,62 +106,14 @@ func overprintText(s []byte) ([]byte, int) {
 	}
 	var (
 		edits      []edit
-		ops        [][]byte
 		fillK      bool
 		saved      []bool
 		inText     bool
 		shown, all bool
 		btEnd      int
 	)
-	for i := 0; i < len(s); {
-		c := s[i]
-		switch {
-		case isSpace(c):
-			i++
-			continue
-		case c == '%':
-			for i < len(s) && s[i] != '\n' && s[i] != '\r' {
-				i++
-			}
-			continue
-		case c == '(':
-			i = skipString(s, i)
-			ops = append(ops, nil)
-			continue
-		case c == '<' && i+1 < len(s) && s[i+1] == '<':
-			i = skipDict(s, i+2)
-			ops = append(ops, nil)
-			continue
-		case c == '<':
-			for i < len(s) && s[i] != '>' {
-				i++
-			}
-			i++
-			ops = append(ops, nil)
-			continue
-		case c == '/':
-			j := i + 1
-			for j < len(s) && !isSpace(s[j]) && !isDelim(s[j]) {
-				j++
-			}
-			ops = append(ops, s[i:j])
-			i = j
-			continue
-		case isDelim(c):
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(s) && !isSpace(s[j]) && !isDelim(s[j]) {
-			j++
-		}
-		tok := s[i:j]
-		i = j
-		if c == '+' || c == '-' || c == '.' || (c >= '0' && c <= '9') {
-			ops = append(ops, tok)
-			continue
-		}
-		switch string(tok) {
+	scanOps(s, func(op string, ops [][]byte, _, end int) {
+		switch op {
 		case "q":
 			saved = append(saved, fillK)
 		case "Q":
@@ -173,19 +126,16 @@ func overprintText(s []byte) ([]byte, int) {
 		case "g", "rg", "sc", "scn", "cs":
 			fillK = false
 		case "BT":
-			inText, shown, all, btEnd = true, false, true, i
+			inText, shown, all, btEnd = true, false, true, end
 		case "Tj", "TJ", "'", `"`:
 			shown, all = true, all && fillK
 		case "ET":
 			if inText && shown && all {
-				edits = append(edits, edit{btEnd, "\n/PlateOP gs"}, edit{i, "\n/PlateKO gs"})
+				edits = append(edits, edit{btEnd, "\n/PlateOP gs"}, edit{end, "\n/PlateKO gs"})
 			}
 			inText = false
-		case "BI":
-			i = skipInlineImage(s, i)
 		}
-		ops = ops[:0]
-	}
+	})
 	if len(edits) == 0 {
 		return s, 0
 	}
@@ -288,9 +238,16 @@ var (
 )
 
 // withStates adds opState and koState to the /ExtGState of every resource
-// dictionary in qdf, inline or indirect, creating /ExtGState where it is
-// absent and editing the object an indirect /ExtGState names.
+// dictionary in qdf.
 func withStates(qdf []byte) ([]byte, error) {
+	return withEntries(qdf, "/ExtGState", " "+opState+" "+koState, nil)
+}
+
+// withEntries adds entries (dictionary text) to the key dictionary, such as
+// /ExtGState, of every resource dictionary in qdf that want accepts (nil is
+// all), inline or indirect, creating the key where it is absent and editing
+// the object an indirect one names.
+func withEntries(qdf []byte, key, entries string, want func(qdf []byte, res int) bool) ([]byte, error) {
 	// dictAt is where each object's own dictionary opens, after its <<.
 	dictAt := map[string]int{}
 	type span struct{ from, to int }
@@ -318,27 +275,30 @@ func withStates(qdf []byte) ([]byte, error) {
 					return nil, errors.New("a /Resources reference names no dictionary")
 				}
 			}
-			key := keyIn(qdf, res, "/ExtGState")
+			if want != nil && !want(qdf, res) {
+				continue
+			}
+			k := keyIn(qdf, res, key)
 			switch {
-			case key < 0:
+			case k < 0:
 				at[res] = false
-			case bytes.HasPrefix(bytes.TrimLeft(qdf[key:], " \n\r\t"), []byte("<<")):
-				at[key+bytes.Index(qdf[key:], []byte("<<"))+2] = true
+			case bytes.HasPrefix(bytes.TrimLeft(qdf[k:], " \n\r\t"), []byte("<<")):
+				at[k+bytes.Index(qdf[k:], []byte("<<"))+2] = true
 			default:
-				r := refValue.FindSubmatch(qdf[key:])
+				r := refValue.FindSubmatch(qdf[k:])
 				if r == nil {
-					return nil, errors.New("an /ExtGState is neither a dictionary nor a reference to one")
+					return nil, fmt.Errorf("a %s is neither a dictionary nor a reference to one", key)
 				}
 				g, ok := dictAt[string(r[1])]
 				if !ok {
-					return nil, errors.New("an /ExtGState reference names no dictionary")
+					return nil, fmt.Errorf("a %s reference names no dictionary", key)
 				}
 				at[g] = true
 			}
 		}
 	}
 	if len(at) == 0 {
-		return nil, errors.New("no resource dictionary to hold the overprint state")
+		return nil, fmt.Errorf("no resource dictionary to hold the %s entries", key)
 	}
 	offs := make([]int, 0, len(at))
 	for o := range at {
@@ -348,9 +308,9 @@ func withStates(qdf []byte) ([]byte, error) {
 	var out []byte
 	prev := 0
 	for _, o := range offs {
-		text := " " + opState + " " + koState
+		text := entries
 		if !at[o] {
-			text = " /ExtGState <<" + text + " >>"
+			text = " " + key + " <<" + text + " >>"
 		}
 		out = append(append(out, qdf[prev:o]...), text...)
 		prev = o
@@ -385,4 +345,78 @@ func keyIn(qdf []byte, i int, key string) int {
 		i++
 	}
 	return -1
+}
+
+// scanOps calls fn for each operator in the content stream s, with its
+// operands as raw tokens (nil for a string or dictionary operand) and the
+// byte range [start, end) of the operator with its operands. A comment, an
+// inline image's data and an unmatched delimiter are skipped.
+func scanOps(s []byte, fn func(op string, args [][]byte, start, end int)) {
+	var args [][]byte
+	start := -1
+	operand := func(i int, a []byte) {
+		if start < 0 {
+			start = i
+		}
+		args = append(args, a)
+	}
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case isSpace(c):
+			i++
+			continue
+		case c == '%':
+			for i < len(s) && s[i] != '\n' && s[i] != '\r' {
+				i++
+			}
+			continue
+		case c == '(':
+			operand(i, nil)
+			i = skipString(s, i)
+			continue
+		case c == '<' && i+1 < len(s) && s[i+1] == '<':
+			operand(i, nil)
+			i = skipDict(s, i+2)
+			continue
+		case c == '<':
+			operand(i, nil)
+			for i < len(s) && s[i] != '>' {
+				i++
+			}
+			i++
+			continue
+		case c == '/':
+			j := i + 1
+			for j < len(s) && !isSpace(s[j]) && !isDelim(s[j]) {
+				j++
+			}
+			operand(i, s[i:j])
+			i = j
+			continue
+		case isDelim(c):
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(s) && !isSpace(s[j]) && !isDelim(s[j]) {
+			j++
+		}
+		tok := s[i:j]
+		if c == '+' || c == '-' || c == '.' || (c >= '0' && c <= '9') {
+			operand(i, tok)
+			i = j
+			continue
+		}
+		from := start
+		if from < 0 {
+			from = i
+		}
+		i = j
+		fn(string(tok), args, from, i)
+		if string(tok) == "BI" {
+			i = skipInlineImage(s, i)
+		}
+		args, start = args[:0], -1
+	}
 }

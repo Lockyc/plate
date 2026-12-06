@@ -201,9 +201,15 @@ colours, or renders what it is given.
   being the output's. In the same pass every text object shown only in a
   K-only fill (`kOnly`), whether the source or a `--cmyk` drew it so, is set
   to overprint, unless `--knockout` or the file is flattened. Transparency
-  stays live unless `flattens` finds a tiling pattern holding it; then the
-  whole file is flattened, and each page with transparency becomes one CMYK
-  image at `--max-ppi`, its text included. The result is
+  stays live unless `flattens` finds a tiling pattern holding it. Chrome
+  writes a gradient or background image as one tile as large as the page,
+  filled once, so `withTileForms` first turns each such pattern into a form
+  XObject and each fill into a clip and a draw of the form (`prepared`);
+  text stays vector and no pattern is left for Quartz to misplace. A fill
+  that one tile cannot be shown to hold (a repeating background) stays a
+  pattern, and then the whole file is flattened: each page with
+  transparency becomes one CMYK image at `--max-ppi`, its text included.
+  The result is
   checked for no fonts, no RGB, unchanged page boxes, any overprint it set and
   total ink within `--max-ink` beyond `inkSpeckMM2`, read from a CMYK render.
   The soft proof reads the master back through `internal/cmm`, not Ghostscript,

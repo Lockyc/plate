@@ -220,20 +220,15 @@ independently of phase 5. Within a phase, order is open.
   Deferred because MP4 and WebM are the formats a page plays, and WebP is
   an opt-in extra. Unlock: a pinned ffmpeg carrying `libwebp_anim`, which
   streams the frames, or encoding in batches and joining them.
-- **press flattens a whole page for one soft-masked pattern.** A page with a
-  transparent-stop CSS gradient and a photo cut-out is flattened (`flattens`)
-  into one lossless CMYK image at `--max-ppi`, its text included, so `--jpeg`
-  misses the cut-out: `press-jpeg-size`'s page with one such gradient added
-  presses to 11.4 MB under `--jpeg 90`, against that case's `max`. Deferred
-  because a flattened page draws alike in every renderer. Unlock: gs
-  parameters or a post-pass that JPEG-encodes the flattened areas, measured
-  on a quality case shaped like that page.
-- **A flattened page loses vector text.** Its text is pixels at `--max-ppi`,
-  and black text stays knocked out. Deferred because live transparency
-  draws wrong in Quartz. Unlock: a fix for Quartz's pattern placement that
-  keeps transparency live. Rescaling each pattern's matrix was probed:
-  Quartz came out clean, but the soft proof got worse (RMSE 0.0263 to
-  0.0291); measure that against a gs-based RIP render.
+- **press flattens a whole page for a repeating transparent tile.** A page
+  whose tiling pattern is a small transparent tile repeated across a fill (a
+  CSS `background-repeat` of a translucent image) is flattened into one
+  lossless CMYK image at `--max-ppi`, its text included, so its text is
+  pixels, black text stays knocked out and `--jpeg` misses a cut-out on it.
+  Deferred because a form draws one tile, not a repeat, and no source has
+  needed one. Unlock: a source with such a tile whose flattened text or size
+  misses a gate, then drawing the form once per repeat inside the fill's
+  clip, measured on a quality case shaped like that page.
 - **`/PlateKO` resets overprint to the PDF default after black text**, wiping
   an overprint the source set. Deferred because Chrome never sets one.
   Unlock: a non-Chrome source that sets overprint, then a reset that

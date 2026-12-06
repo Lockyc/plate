@@ -2,10 +2,11 @@
 // every glyph outlined, every colour converted to the supplied CMYK profile,
 // the page box forced from the source, images downsampled only well above
 // --max-ppi and kept lossless unless --jpeg sets a quality for photographic
-// colour ones. Transparency stays live unless a tiling pattern holds it;
-// then the whole file is flattened, and each page with transparency becomes
-// one lossless CMYK image at --max-ppi, its text and any photo cut-out
-// included, where --jpeg does not reach. Once any --cmyk is given, every
+// colour ones. Transparency stays live unless a tiling pattern holds it, and
+// Chrome's page-sized gradient tiles are first redrawn as forms (tiles.go) so
+// they do not; otherwise the whole file is flattened, and each page with
+// transparency becomes one lossless CMYK image at --max-ppi, its text and
+// any photo cut-out included, where --jpeg does not reach. Once any --cmyk is given, every
 // text object shown only in a K-only fill (0 0 0 K k), from the source or a
 // --cmyk, overprints, unless --knockout or the file is flattened. It then
 // proves the master: no fonts, no RGB anywhere, the same page boxes and
@@ -295,34 +296,69 @@ func (j job) check(ctx context.Context) error {
 		return err
 	}
 	if len(j.spots) > 0 && !j.knockout {
-		flat, err := flattens(ctx, j.in)
-		if err != nil {
-			return err
-		}
 		tmp, err := os.MkdirTemp("", "press-spots-")
 		if err != nil {
 			return err
 		}
 		defer os.RemoveAll(tmp)
-		if _, j.overprints, err = j.marked(ctx, tmp, flat); err != nil {
+		in, flat, err := j.prepared(ctx, tmp)
+		if err != nil {
+			return err
+		}
+		if _, j.overprints, err = j.marked(ctx, tmp, in, flat); err != nil {
 			return err
 		}
 	}
 	return j.verify(ctx, src)
 }
 
-// marked is the file gs presses: j.in itself without --cmyk, else a copy in
+// prepared is the file press works from and whether it must flatten it: j.in
+// itself, unless a tiling pattern holds transparency in it. Then the fills of
+// those patterns are rewritten as form draws, and the rewrite is the file
+// when no tiling pattern holds transparency any more, so its transparency
+// stays live and its text vector; where it does not, j.in is flattened.
+func (j job) prepared(ctx context.Context, tmp string) (in string, flat bool, err error) {
+	flat, err = flattens(ctx, j.in)
+	if err != nil || !flat {
+		return j.in, flat, err
+	}
+	qdf := filepath.Join(tmp, "tiles.qdf.pdf")
+	if _, err := engine.Run(ctx, engine.Cmd{Engine: "qpdf", Args: []string{"--warning-exit-0", "--qdf", "--object-streams=disable", j.in, qdf}, Inputs: []string{j.in}, Outputs: []string{qdf}}); err != nil {
+		return "", false, err
+	}
+	b, err := os.ReadFile(qdf)
+	if err != nil {
+		return "", false, err
+	}
+	b, n, err := withTileForms(b)
+	if err != nil || n == 0 {
+		return j.in, true, nil
+	}
+	if err := os.WriteFile(qdf, b, 0o644); err != nil {
+		return "", false, err
+	}
+	forms := filepath.Join(tmp, "tiles.pdf")
+	if _, err := engine.Run(ctx, engine.Cmd{Engine: "fix-qdf", Args: []string{qdf, forms}, Inputs: []string{qdf}, Outputs: []string{forms}}); err != nil {
+		return "", false, err
+	}
+	if still, err := flattens(ctx, forms); err != nil || still {
+		return j.in, true, err
+	}
+	return forms, false, nil
+}
+
+// marked is the file gs presses: in itself without --cmyk, else a copy in
 // tmp with the spots written in and, unless --knockout or a flattened page,
 // its K-only text set to overprint, counted in overprints. The spots go in
 // before the gs pass: gs converts rgb through the profile and keeps a cmyk
 // already in the output profile's space as it is. A flattened page becomes
 // one image, its text included, so no overprint could reach the master.
-func (j job) marked(ctx context.Context, tmp string, flat bool) (gsIn string, overprints int, err error) {
+func (j job) marked(ctx context.Context, tmp, in string, flat bool) (gsIn string, overprints int, err error) {
 	if len(j.spots) == 0 {
-		return j.in, 0, nil
+		return in, 0, nil
 	}
 	qdf := filepath.Join(tmp, "in.qdf.pdf")
-	if _, err := engine.Run(ctx, engine.Cmd{Engine: "qpdf", Args: []string{"--warning-exit-0", "--qdf", "--object-streams=disable", j.in, qdf}, Inputs: []string{j.in}, Outputs: []string{qdf}}); err != nil {
+	if _, err := engine.Run(ctx, engine.Cmd{Engine: "qpdf", Args: []string{"--warning-exit-0", "--qdf", "--object-streams=disable", in, qdf}, Inputs: []string{in}, Outputs: []string{qdf}}); err != nil {
 		return "", 0, err
 	}
 	b, err := os.ReadFile(qdf)
@@ -387,23 +423,26 @@ func (j job) run(ctx context.Context) (err error) {
 	// with transparency into one lossless CMYK image at -r, its text
 	// included, which press asks for only where flattens says live
 	// transparency draws wrong.
-	flat, err := flattens(ctx, j.in)
-	if err != nil {
-		return err
-	}
-	level := "1.4"
-	if flat {
-		level = "1.3"
-		fmt.Fprintln(j.log, "transparency flattened (PDF 1.3): a tiling pattern holds transparency, which macOS draws out of place when live")
-	} else {
-		fmt.Fprintln(j.log, "transparency kept live (PDF 1.4): no tiling pattern holds transparency")
-	}
 	tmp, err := os.MkdirTemp("", "press-spots-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	gsIn, overprints, err := j.marked(ctx, tmp, flat)
+	in, flat, err := j.prepared(ctx, tmp)
+	if err != nil {
+		return err
+	}
+	level := "1.4"
+	switch {
+	case flat:
+		level = "1.3"
+		fmt.Fprintln(j.log, "transparency flattened (PDF 1.3): a tiling pattern holds transparency, which macOS draws out of place when live")
+	case in != j.in:
+		fmt.Fprintln(j.log, "transparency kept live (PDF 1.4): each tiling pattern's fill redrawn as a form")
+	default:
+		fmt.Fprintln(j.log, "transparency kept live (PDF 1.4): no tiling pattern holds transparency")
+	}
+	gsIn, overprints, err := j.marked(ctx, tmp, in, flat)
 	if err != nil {
 		return err
 	}
