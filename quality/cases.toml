@@ -212,7 +212,7 @@ setup  = [
 run    = ["press", "--icc", "{asset:Coated_Fogra39L_VIGC_300.icc}", "{tmp:src.pdf}", "{tmp:press.pdf}"]
 metric = "bytes"
 params = { image = "{tmp:press.pdf}" }
-max    = 300000
+max    = 225000
 
 [[case]]
 name   = "press-tile-quartz"
