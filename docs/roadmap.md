@@ -143,6 +143,8 @@ independently of phase 5. Within a phase, order is open.
   (`maxBand` in internal/cutout) reads that as a haze. Deferred because no
   measured subject is like that. Unlock: a `quality/` case with such a
   subject, then a `--max-band` flag measured on it.
+- **cutout has no BEN3 coarse mask.** Measured 2026-12-07 behind `--coarse birefnet` on every `cutout-*` case: the open BEN3 generator (`PramaLLC/BEN3`, MIT) matched BiRefNet after ViTMatte, cut `green-fringe` by dropping flyaway hair, and failed `cutout-chin-not-seethrough` at 0.0095. Its published lead over BiRefNet belongs to the fusion stage BackgroundErase keeps closed. Unlock: the fusion network released, then the same run.
+- **plate has no raster-to-vector command.** Unlimited SVG (`baidu/Unlimited-SVG`, MIT) was measured 2026-12-07 on a supplied club logo and four 62 px pictograms: clean editable lettering and simple glyphs, but a scrambled gear and house, a repeat loop on a photo poster, and only CUDA supported upstream (on this Mac it needs its code patched and runs on the CPU in float32, 1 to 5 minutes an image). Unlock: a version that keeps radial and repeated geometry, then a `vector` command with a quality case on a logo with a known SVG.
 - **infill edge stops across holes in one cluster.** Holes whose crops
   overlap (within 3× the coarsest `--levels` radius of each other) share one
   edge-stop flood, so two holes on opposite sides of a strong edge each
