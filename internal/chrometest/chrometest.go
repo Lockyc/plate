@@ -184,6 +184,9 @@ func serve() int {
 			if s := os.Getenv("FIXTURE_LOG"); s != "" {
 				event("Log.entryAdded", map[string]any{"entry": map[string]any{"text": s}})
 			}
+			if s := os.Getenv("FIXTURE_THROW"); s != "" {
+				event("Runtime.exceptionThrown", map[string]any{"exceptionDetails": map[string]any{"text": "Uncaught", "exception": map[string]any{"description": s}}})
+			}
 			event("Page.loadEventFired", map[string]any{})
 		case "Emulation.setVirtualTimePolicy":
 			reply(map[string]any{})
@@ -335,12 +338,6 @@ func evaluate(expr, page string) map[string]any {
 		v = pending
 	case strings.Contains(expr, "__plateSettle.painted()"):
 		v = true
-	case strings.Contains(expr, "__plateErrors"):
-		thrown := []string{}
-		if s := os.Getenv("FIXTURE_THROW"); s != "" {
-			thrown = append(thrown, s)
-		}
-		v = thrown
 	case strings.Contains(expr, "outerHTML"):
 		dom, ok := os.LookupEnv("FIXTURE_DOM")
 		if !ok {
