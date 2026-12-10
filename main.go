@@ -18,6 +18,7 @@ import (
 	"github.com/lockyc/plate/internal/cli"
 	"github.com/lockyc/plate/internal/clip"
 	"github.com/lockyc/plate/internal/count"
+	"github.com/lockyc/plate/internal/crop"
 	"github.com/lockyc/plate/internal/cutout"
 	"github.com/lockyc/plate/internal/diff"
 	"github.com/lockyc/plate/internal/doc"
@@ -67,6 +68,7 @@ var commands = []command{
 	{"doc", "markdown or HTML to a PDF with a document stylesheet", doc.Main, false},
 	{"slides", "preview a Google Slides deck from its Slides API JSON, one PNG per slide", slides.Main, false},
 	{"shrink", "resize down to a small, sharp PNG or WebP for the web", shrink.Main, false},
+	{"crop", "cut a box out of an image, measured on it as displayed", crop.Main, false},
 	{"icon", "a macOS .icns and PNGs from an edge-to-edge tile, in Apple's icon grid", icon.Main, false},
 	{"blend", "translucent render layers over an opaque render, depth-tested per pixel", blend.Main, false},
 	{"gain", "scale a render's colours by a factor, where a mask selects", gain.Main, false},

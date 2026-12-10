@@ -55,6 +55,7 @@ plate build site.manifest                                    # every target, ski
 | | `upscale` ⚠ | Enlarges 4× with DAT, sharpening existing detail without inventing texture |
 | | `grade fit` / `grade apply` | Recovers a reference image's colour grade as a lookup table, and applies it |
 | | `shrink` | Resizes down to a small, sharp PNG or WebP, never enlarging |
+| | `crop` | Cuts a box out of an image, measured on it as displayed |
 | | `blend` | Translucent render layers over an opaque render, depth-tested per pixel, for a renderer that draws everything opaque |
 | | `gain` | A render's colours scaled by a factor where a mask selects, for a renderer whose lighting is darker by a constant |
 | | `icon` | A macOS `.icns` and PNGs from a tile, placed in Apple's icon grid |

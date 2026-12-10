@@ -44,7 +44,7 @@ func Args(in, out, srgb string, o Options) []string {
 // depth, alpha and colour type kept: the prefix Args builds on, for an
 // operation that must see the colours a frame sees but keep the rest. A grey
 // source with an embedded grey profile converts correctly.
-func SRGBArgs(in, srgb string) []string { return append(oriented(in), "-profile", srgb) }
+func SRGBArgs(in, srgb string) []string { return append(Oriented(in), "-profile", srgb) }
 
 // Write writes in's frame to out, a PNG.
 func Write(ctx context.Context, in, out string, o Options) error {
@@ -56,13 +56,13 @@ func Write(ctx context.Context, in, out string, o Options) error {
 	return err
 }
 
-// oriented reads in as it is displayed: its EXIF rotation applied.
-func oriented(in string) []string { return []string{in, "-auto-orient"} }
+// Oriented is the magick prefix that reads in as it is displayed: its EXIF rotation applied.
+func Oriented(in string) []string { return []string{in, "-auto-orient"} }
 
 // OrientArgs is the magick command line that writes in to out rotated as
 // displayed and otherwise as stored: bit depth, colour profile and colour
 // type stay the source's.
-func OrientArgs(in, out string) []string { return append(oriented(in), out) }
+func OrientArgs(in, out string) []string { return append(Oriented(in), out) }
 
 // Orient writes in to out, a PNG, with only its EXIF rotation applied, so a
 // mask drawn on the displayed image lines up with it.
@@ -80,7 +80,7 @@ type Info struct {
 
 // ProbeArgs is the magick command line Probe runs.
 func ProbeArgs(in string) []string {
-	return append(oriented(in), "-format", "%[opaque] %w %h %[colorspace]\n", "info:")
+	return append(Oriented(in), "-format", "%[opaque] %w %h %[colorspace]\n", "info:")
 }
 
 // Probe reads in's Info. A multi-frame input is refused: every operation
