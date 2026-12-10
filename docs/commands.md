@@ -83,7 +83,9 @@ edge, where a printer cannot print: on every page of the PDF, or on the PNG
 when there is no PDF.
 
 `render` fails a local page that loads a `file://` URL, which Chrome blocks
-on a served page; reference the file by a relative or absolute path.
+on a served page; reference the file by a relative or absolute path. It also
+fails a page whose script throws an uncaught exception, naming the error, so
+a page can refuse a bad query or input by throwing.
 
 `render` skips a local page whose outputs are still those its last
 successful run with the same options made, and prints `unchanged: <output>`.
