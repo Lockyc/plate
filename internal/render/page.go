@@ -69,8 +69,7 @@ const dumpDOM = `(document.doctype ? new XMLSerializer().serializeToString(docum
 // capture loads j's page in Chrome over the debugging pipe, runs j's
 // virtual-time budget, waits for the page to settle, then calls shoot. setup
 // runs before the page loads. A file:// subresource Chrome refused fails the
-// capture: Chrome draws the page without it and says so only in its log. So
-// does an uncaught exception in the page's script.
+// capture: Chrome draws the page without it and says so only in its log.
 // Chrome's exit status fails it too unless allowExit is set, for a caller
 // that judges what shoot got by its content: Chrome's teardown watchdog can
 // exit non-zero after the page was read whole.
@@ -107,34 +106,9 @@ func (j job) capture(ctx context.Context, setup []call, allowExit bool, shoot fu
 			mu.Unlock()
 		}
 	})
-	// An uncaught exception fails the capture too: the page's script stopped
-	// partway, so what Chrome draws is not the page its author meant.
-	var thrown []string
-	conn.Subscribe(session, "Runtime.exceptionThrown", func(p json.RawMessage) {
-		var ev struct {
-			Details struct {
-				Text      string `json:"text"`
-				Exception struct {
-					Description string `json:"description"`
-				} `json:"exception"`
-			} `json:"exceptionDetails"`
-		}
-		if json.Unmarshal(p, &ev) != nil {
-			return
-		}
-		msg := ev.Details.Exception.Description
-		if msg == "" {
-			msg = ev.Details.Text
-		}
-		msg, _, _ = strings.Cut(msg, "\n")
-		mu.Lock()
-		thrown = append(thrown, msg)
-		mu.Unlock()
-	})
 	steps := append([]call{
 		{"Page.enable", nil},
 		{"Log.enable", nil},
-		{"Runtime.enable", nil},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": SettleJS}},
 	}, setup...)
 	for _, s := range steps {
@@ -177,9 +151,6 @@ func (j job) capture(ctx context.Context, setup []call, allowExit bool, shoot fu
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(thrown) > 0 {
-		return fmt.Errorf("the page threw: %s", strings.Join(thrown, "; "))
-	}
 	if len(blocked) > 0 {
 		return fmt.Errorf("Chrome blocked %s: a local page cannot load file:// URLs; reference the file by a relative or absolute path", strings.Join(blocked, ", "))
 	}
