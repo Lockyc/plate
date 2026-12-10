@@ -22,6 +22,14 @@ import (
 //go:embed settle.js
 var SettleJS string
 
+// errorsJS records each uncaught exception and unhandled rejection in
+// __plateErrors, read once the page is shot. It is recorded in the page
+// rather than through CDP's Runtime domain: with that domain enabled, a page
+// drawing tens of thousands of SVG nodes never settled.
+const errorsJS = `window.__plateErrors = [];
+addEventListener('error', e => __plateErrors.push(e.error && e.error.message ? e.error.name + ': ' + e.error.message : String(e.message)));
+addEventListener('unhandledrejection', e => __plateErrors.push('unhandled rejection: ' + String(e.reason && e.reason.message || e.reason)));`
+
 // Settle waits up to budget for the page in session to settle: nothing
 // __plateSettle.pending names is still loading, every image is decoded and
 // two frames have been painted since. Chrome lays text out with whatever
@@ -107,34 +115,10 @@ func (j job) capture(ctx context.Context, setup []call, allowExit bool, shoot fu
 			mu.Unlock()
 		}
 	})
-	// An uncaught exception fails the capture too: the page's script stopped
-	// partway, so what Chrome draws is not the page its author meant.
-	var thrown []string
-	conn.Subscribe(session, "Runtime.exceptionThrown", func(p json.RawMessage) {
-		var ev struct {
-			Details struct {
-				Text      string `json:"text"`
-				Exception struct {
-					Description string `json:"description"`
-				} `json:"exception"`
-			} `json:"exceptionDetails"`
-		}
-		if json.Unmarshal(p, &ev) != nil {
-			return
-		}
-		msg := ev.Details.Exception.Description
-		if msg == "" {
-			msg = ev.Details.Text
-		}
-		msg, _, _ = strings.Cut(msg, "\n")
-		mu.Lock()
-		thrown = append(thrown, msg)
-		mu.Unlock()
-	})
 	steps := append([]call{
 		{"Page.enable", nil},
 		{"Log.enable", nil},
-		{"Runtime.enable", nil},
+		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": errorsJS}},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": SettleJS}},
 	}, setup...)
 	for _, s := range steps {
@@ -175,11 +159,17 @@ func (j job) capture(ctx context.Context, setup []call, allowExit bool, shoot fu
 	if err := shoot(ctx, conn, session); err != nil {
 		return err
 	}
-	mu.Lock()
-	defer mu.Unlock()
+	// An uncaught exception fails the capture too: the page's script stopped
+	// partway, so what Chrome drew is not the page its author meant.
+	var thrown []string
+	if err := conn.Eval(ctx, session, "window.__plateErrors || []", &thrown); err != nil {
+		return err
+	}
 	if len(thrown) > 0 {
 		return fmt.Errorf("the page threw: %s", strings.Join(thrown, "; "))
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(blocked) > 0 {
 		return fmt.Errorf("Chrome blocked %s: a local page cannot load file:// URLs; reference the file by a relative or absolute path", strings.Join(blocked, ", "))
 	}

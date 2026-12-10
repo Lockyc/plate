@@ -212,8 +212,14 @@ func TestCaptureWaitsForSettle(t *testing.T) {
 			if !slices.Equal(order, want) {
 				t.Errorf("calls %q, want %q", order, want)
 			}
-			if p := e.call(t, "Page.addScriptToEvaluateOnNewDocument").Params; p["source"] != SettleJS {
-				t.Error("settle.js was not added to every document")
+			var sources []any
+			for _, c := range e.fake.Calls(t) {
+				if c.Method == "Page.addScriptToEvaluateOnNewDocument" {
+					sources = append(sources, c.Params["source"])
+				}
+			}
+			if !slices.Contains(sources, any(SettleJS)) || !slices.Contains(sources, any(errorsJS)) {
+				t.Error("settle.js and the error recorder were not both added to every document")
 			}
 		})
 	}
