@@ -33,14 +33,15 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if strings.ToLower(filepath.Ext(rest[1])) != ".png" {
 		return cli.Usage(stderr, "upscale", "the output must end .png")
 	}
-	if err := run(ctx, rest[0], rest[1]); err != nil {
+	if err := Run(ctx, rest[0], rest[1]); err != nil {
 		return cli.Fail(stderr, "upscale", err)
 	}
 	fmt.Fprintf(stdout, "wrote %s\n", rest[1])
 	return 0
 }
 
-func run(ctx context.Context, in, out string) error {
+// Run writes in enlarged 4× to out, a PNG.
+func Run(ctx context.Context, in, out string) error {
 	// The model reads a temporary frame, so no engine call names both <in>
 	// and <out>; this is the one place that can refuse them being the same.
 	if engine.SameFile(in, out) {
@@ -58,4 +59,4 @@ func run(ctx context.Context, in, out string) error {
 	args := []string{"--image", frame, "--out", out, "--model", pins.DAT.Repo, "--revision", pins.DAT.Revision, "--file", pins.DAT.File}
 	_, err = ml.RunScript(ctx, "upscale.py", args, []string{frame}, []string{out})
 	return err
-}
+ }

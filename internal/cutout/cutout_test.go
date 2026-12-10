@@ -26,9 +26,11 @@ const magickStub = `case "$*" in
 esac`
 
 // uv: birefnet.py copies $FIXTURE_MASK to its 2nd argument; matte.py writes
-// $FIXTURE_FRAME to --out, or fails with $MATTE_FAIL.
+// $FIXTURE_FRAME to --out, or fails with $MATTE_FAIL; upscale.py writes
+// $FIXTURE_FRAME to --out.
 const uvStub = `script=$4; shift 4
 case "$script" in
+  *upscale.py) while [ "$1" != "--out" ]; do shift; done; cp "$FIXTURE_FRAME" "$2" ;;
   *birefnet.py) cp "$FIXTURE_MASK" "$2" ;;
   *matte.py)
     [ -n "$MATTE_FAIL" ] && { echo "$MATTE_FAIL" >&2; exit 1; }
@@ -412,5 +414,45 @@ func TestHasForeground(t *testing.T) {
 				t.Fatalf("want a refusal containing %q, got %v", c.want, err)
 			}
 		})
+	}
+}
+
+// TestUpscaleRunsFirst: --upscale enlarges the source with DAT, and the cut-out
+// reads the enlarged picture, never the source.
+func TestUpscaleRunsFirst(t *testing.T) {
+	e := setup(t)
+	t.Chdir(t.TempDir())
+	if code := e.run("--upscale", "--coarse", "birefnet"); code != 0 {
+		t.Fatalf("code %d: %s", code, e.stderr.String())
+	}
+	uv := enginetest.Calls(t, e.uv)
+	if len(uv) == 0 || !strings.HasSuffix(uv[0][3], "upscale.py") {
+		t.Fatalf("first uv call %q, want upscale.py", uv)
+	}
+	for _, c := range enginetest.Calls(t, e.magick)[1:] {
+		if slices.Contains(c, e.in) {
+			t.Errorf("magick read the source after the upscale: %q", c)
+		}
+	}
+}
+
+// TestUpscaleObeysSynthesisPolicy: plate.toml's synthesis = "forbid" refuses
+// --upscale before any engine runs, and leaves a plain cutout alone.
+func TestUpscaleObeysSynthesisPolicy(t *testing.T) {
+	e := setup(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "plate.toml"), []byte(`synthesis = "forbid"`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if code := e.run("--upscale", "--coarse", "birefnet"); code == 0 || !strings.Contains(e.stderr.String(), "cutout --upscale") {
+		t.Errorf("code %d, stderr %q: want a policy refusal", code, e.stderr.String())
+	}
+	if calls := enginetest.Calls(t, e.uv); len(calls) != 0 {
+		t.Errorf("uv ran despite the refusal: %q", calls)
+	}
+	e.stderr.Reset()
+	if code := e.run("--coarse", "birefnet"); code != 0 {
+		t.Errorf("plain cutout refused under forbid: %s", e.stderr.String())
 	}
 }

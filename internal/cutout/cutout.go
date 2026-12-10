@@ -4,7 +4,8 @@
 // px and then the edge at full resolution in tiles, foreground estimation
 // to lift the background's tint out of soft edges, and an optional despill.
 // Every step computes alpha or un-mixes captured colour, so cutout is not
-// a synthesising command. The output is PNG: a soft matte edge is exactly
+// a synthesising command; --upscale, which enlarges a small source with
+// upscale first, is, and answers to plate.toml's synthesis policy. The output is PNG: a soft matte edge is exactly
 // the artefact print cannot hide, and lossy alpha damages it.
 package cutout
 
@@ -25,11 +26,13 @@ import (
 	"github.com/lockyc/plate/internal/imgsize"
 	"github.com/lockyc/plate/internal/ml"
 	"github.com/lockyc/plate/internal/pins"
+	"github.com/lockyc/plate/internal/policy"
 	"github.com/lockyc/plate/internal/raster"
+	"github.com/lockyc/plate/internal/upscale"
 	"github.com/lockyc/plate/internal/vision"
 )
 
-const usage = "cutout [--coarse vision|birefnet] [--height PX] [--tile PX] [--band-in D] [--band-out D] [--despill PRESET] [--despill-hue A:B] [--despill-clean A:B] [--despill-chroma A:B] [--despill-lmax L] [--despill-hue-end H] <in> <out.png>"
+const usage = "cutout [--upscale] [--coarse vision|birefnet] [--height PX] [--tile PX] [--band-in D] [--band-out D] [--despill PRESET] [--despill-hue A:B] [--despill-clean A:B] [--despill-chroma A:B] [--despill-lmax L] [--despill-hue-end H] <in> <out.png>"
 
 // overlap is how far adjacent ViTMatte tiles overlap, in px. A tile must be
 // larger than it, or the tiles never advance across the frame.
@@ -88,6 +91,7 @@ func isNumber(s string) bool {
 
 type job struct {
 	in, out, coarse         string
+	upscale                 bool
 	height, tile, bin, bout int
 	despill                 despill
 }
@@ -95,6 +99,7 @@ type job struct {
 // Main runs `plate cutout`.
 func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := cli.Flags("cutout", usage, stderr)
+	up := fs.Bool("upscale", false, "enlarge the source 4x with DAT first, as `plate upscale` does, for a small source such as a stock preview; synthesises pixels, so plate.toml's synthesis policy applies")
 	coarse := fs.String("coarse", defaultCoarse(), "coarse mask: vision (macOS) or birefnet")
 	height := cli.Int(fs, "height", 0, "working height in px, never above the source; at least the largest size the cut-out will be drawn at (0 = source height)")
 	tile := cli.Int(fs, "tile", 1024, fmt.Sprintf("ViTMatte tile size in px, above the %d px overlap; 0 runs the whole frame (memory grows with the square of its pixel count)", overlap))
@@ -111,7 +116,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	usageErr := func(format string, a ...any) int { return cli.Usage(stderr, "cutout", format, a...) }
-	j := job{in: rest[0], out: rest[1], coarse: *coarse, height: *height, tile: *tile, bin: *bin, bout: *bout}
+	j := job{in: rest[0], out: rest[1], coarse: *coarse, upscale: *up, height: *height, tile: *tile, bin: *bin, bout: *bout}
 	if strings.ToLower(filepath.Ext(j.out)) != ".png" {
 		return usageErr("the output must be .png: lossy alpha damages the matte edge")
 	}
@@ -155,6 +160,15 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if *preset == "" && given > 0 && given < 5 {
 		return usageErr("despill without --despill needs all five of --despill-hue, --despill-clean, --despill-chroma, --despill-lmax and --despill-hue-end")
 	}
+	if j.upscale {
+		wd, err := os.Getwd()
+		if err == nil {
+			err = policy.CheckSynthesis(wd, "cutout --upscale")
+		}
+		if err != nil {
+			return cli.Fail(stderr, "cutout", err)
+		}
+	}
 	if j.coarse == "vision" {
 		if err := vision.Available(); err != nil {
 			return cli.Fail(stderr, "cutout", err)
@@ -174,6 +188,18 @@ func (j job) run(ctx context.Context) (int, int, error) {
 	// place that can refuse them being the same file before any work.
 	if engine.SameFile(j.in, j.out) {
 		return 0, 0, fmt.Errorf("%s is both the input and the output", j.in)
+	}
+	if j.upscale {
+		tmp, err := os.MkdirTemp("", "plate-cutout-up-")
+		if err != nil {
+			return 0, 0, err
+		}
+		defer os.RemoveAll(tmp)
+		big := filepath.Join(tmp, "upscaled.png")
+		if err := upscale.Run(ctx, j.in, big); err != nil {
+			return 0, 0, err
+		}
+		j.in = big
 	}
 	// The frame drops alpha, so a transparent source's stored colour would
 	// read as picture.
