@@ -129,6 +129,8 @@ independently of phase 5. Within a phase, order is open.
   which a command-line Chrome call cannot reach and `render` does not drive.
   Deferred because no caller has needed a long page. Unlock: such a caller,
   then `internal/cdp` behind a `--full-page` flag.
+- **render passes a page whose script threw.** Chrome draws what the script got to before it stopped, and render exits 0. Tried 2026-12-10: listening for `Runtime.exceptionThrown`, and recording errors in the page with an injected listener read after the shot. Both caught the error, and both made a 22678×8882 page drawing tens of thousands of SVG `<use>` nodes stall until Chrome's limit on 3 of 3 renders, against 1 of 3 without either. Unlock: the stall below found first, then either approach measured again on that page.
+- **render sometimes stalls on a very heavy page.** The same page renders in 40 to 48 s on 2 of 3 runs and stalls past 5 minutes on the third (measured 2026-12-10, chrome-headless-shell 158). Not yet traced to settle, virtual time or the capture. Unlock: a `quality/` case with a synthetic page of that size, timed over repeated runs, then the stalled step found.
 
 - **fonts --subset embeds TTF or OTF, not woff2.** hb-subset writes only
   the input's sfnt format, so a subset face is about twice the size of the
