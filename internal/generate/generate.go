@@ -21,6 +21,7 @@ import (
 	"github.com/lockyc/plate/internal/frame"
 	"github.com/lockyc/plate/internal/genai"
 	"github.com/lockyc/plate/internal/imgsize"
+	"github.com/lockyc/plate/internal/keys"
 	"github.com/lockyc/plate/internal/pins"
 )
 
@@ -92,7 +93,7 @@ func roundMain(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if err := genai.Check(m, *n, len(refs), *size); err != nil {
 		return cli.Usage(stderr, "generate", "%v", err)
 	}
-	if _, err := m.Key(); err != nil {
+	if _, err := keys.For(ctx, m); err != nil {
 		return cli.Fail(stderr, "generate", err)
 	}
 	left, err := partialRounds(*pose)

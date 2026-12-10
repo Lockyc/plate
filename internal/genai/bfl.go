@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lockyc/plate/internal/keys"
 	"github.com/lockyc/plate/internal/pins"
 )
 
@@ -91,7 +92,7 @@ func (b bfl) Generate(ctx context.Context, r Request) ([]Image, []Failure, error
 		}
 		body[name] = base64.StdEncoding.EncodeToString(ref.PNG)
 	}
-	key, err := r.Model.Key()
+	key, err := keys.For(ctx, r.Model)
 	if err != nil {
 		return nil, nil, err
 	}

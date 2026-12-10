@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lockyc/plate/internal/keys"
 	"github.com/lockyc/plate/internal/pins"
 )
 
@@ -66,7 +67,7 @@ func (openai) Generate(ctx context.Context, r Request) ([]Image, []Failure, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	key, err := r.Model.Key()
+	key, err := keys.For(ctx, r.Model)
 	if err != nil {
 		return nil, nil, err
 	}

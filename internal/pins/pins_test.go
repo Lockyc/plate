@@ -218,19 +218,6 @@ func TestOpenRouterModels(t *testing.T) {
 	}
 }
 
-func TestKeyUnset(t *testing.T) {
-	m := ImageModel{Provider: "openai", KeyEnv: "PLATE_TEST_KEY"}
-	t.Setenv("PLATE_TEST_KEY", "")
-	_, err := m.Key()
-	if err == nil || err.Error() != "PLATE_TEST_KEY is not set; openai needs an API key" {
-		t.Fatalf("got %v", err)
-	}
-	t.Setenv("PLATE_TEST_KEY", "sk-secret")
-	if k, err := m.Key(); err != nil || k != "sk-secret" {
-		t.Fatalf("got %q, %v", k, err)
-	}
-}
-
 func TestExactlyOneDefaultImageModel(t *testing.T) {
 	n := 0
 	for _, m := range ImageModels {

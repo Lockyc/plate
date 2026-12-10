@@ -199,6 +199,7 @@ func TestEnginesListAnimate(t *testing.T) {
 
 func TestDoctorReportsProviderKeys(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("OPENAI_API_KEY", "sk-test")
 	t.Setenv("GEMINI_API_KEY", "")
 	t.Setenv("BFL_API_KEY", "")

@@ -360,9 +360,19 @@ An image takes a one-key path.
 
 `generate` is the one command that needs an API key. Each provider reads
 its key from an environment variable; set it only for the providers you
-use. A round without one stops before anything is sent and names the
-variable, `plate doctor` names each provider's variable and whether it is
-set (never the value), and no key is ever a flag or written to a file.
+use. When the variable is unset, plate runs `key_command` from
+`~/.config/plate/config.toml` (under `$XDG_CONFIG_HOME` when set) and
+takes the key from its output. It is an argument list, and `{provider}`
+in it becomes the provider's name:
+
+```toml
+key_command = ["pass", "show", "api/{provider}"]
+```
+
+A round without a key stops before anything is sent and names the
+variable, `plate doctor` says whether each provider's key is set and
+whether `key_command` gave it (never the value), and no key is ever a flag
+or written to a file.
 Without `--provider` a run uses the default model, marked in
 `--list-models`; with `--provider`, `--model` defaults to that provider's
 first model, and `--model` always needs `--provider`.

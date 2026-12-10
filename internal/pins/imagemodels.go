@@ -2,7 +2,6 @@ package pins
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 )
@@ -134,13 +133,4 @@ func ImageModelFor(provider, id string) (ImageModel, error) {
 		return ImageModel{}, fmt.Errorf("unknown provider %q", provider)
 	}
 	return ImageModel{}, fmt.Errorf("unknown %s model %q; known: %s", provider, id, strings.Join(ids, ", "))
-}
-
-// Key reads the model's API key from the environment. The value is never
-// part of an error.
-func (m ImageModel) Key() (string, error) {
-	if k := os.Getenv(m.KeyEnv); k != "" {
-		return k, nil
-	}
-	return "", fmt.Errorf("%s is not set; %s needs an API key", m.KeyEnv, m.Provider)
 }

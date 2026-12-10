@@ -16,6 +16,7 @@ import (
 
 	"github.com/lockyc/plate/internal/cli"
 	"github.com/lockyc/plate/internal/engine"
+	"github.com/lockyc/plate/internal/keys"
 	"github.com/lockyc/plate/internal/pins"
 )
 
@@ -72,7 +73,7 @@ func run(ctx context.Context, engines []pins.Engine, install bool, get getter, o
 		}
 	}
 	tw.Flush()
-	keyReport(out)
+	keyReport(ctx, out)
 	if len(bad) > 0 || failed {
 		if len(bad) > 0 {
 			fmt.Fprintf(out, "\nthese commands will not run until the rows above are fixed: %s\n", strings.Join(bad, ", "))
@@ -141,7 +142,7 @@ func check(ctx context.Context, e pins.Engine) status {
 // keyReport prints whether each image provider's API key is set, and the
 // environment variable it is read from. A missing key never fails doctor:
 // only `generate` needs one, and the value is never printed.
-func keyReport(out io.Writer) {
+func keyReport(ctx context.Context, out io.Writer) {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "\nprovider\tvariable\tkey")
 	seen := map[string]bool{}
@@ -150,11 +151,7 @@ func keyReport(out io.Writer) {
 			continue
 		}
 		seen[m.KeyEnv] = true
-		state := "set"
-		if _, err := m.Key(); err != nil {
-			state = "not set"
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", m.Provider, m.KeyEnv, state)
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", m.Provider, m.KeyEnv, keys.Source(ctx, m))
 	}
 	tw.Flush()
 }

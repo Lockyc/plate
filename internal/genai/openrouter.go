@@ -12,6 +12,8 @@ import (
 	"net/http/httptrace"
 	"strings"
 	"sync/atomic"
+
+	"github.com/lockyc/plate/internal/keys"
 )
 
 const openrouterDefaultURL = "https://openrouter.ai"
@@ -48,7 +50,7 @@ type openrouterResponse struct {
 // the bill. An answer without usage.cost keeps its images, marked
 // "unreported": they were paid for.
 func (o openrouter) Generate(ctx context.Context, r Request) ([]Image, []Failure, error) {
-	key, err := r.Model.Key()
+	key, err := keys.For(ctx, r.Model)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -45,6 +45,10 @@ func DataDir() (string, error) { return xdg("XDG_DATA_HOME", ".local/share") }
 // $XDG_CACHE_HOME/plate, else ~/.cache/plate.
 func CacheDir() (string, error) { return xdg("XDG_CACHE_HOME", ".cache") }
 
+// ConfigDir holds the user's settings: $XDG_CONFIG_HOME/plate, else
+// ~/.config/plate.
+func ConfigDir() (string, error) { return xdg("XDG_CONFIG_HOME", ".config") }
+
 func xdg(env, fallback string) (string, error) {
 	if d := os.Getenv(env); d != "" {
 		return filepath.Join(d, "plate"), nil

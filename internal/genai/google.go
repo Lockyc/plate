@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/lockyc/plate/internal/keys"
 )
 
 const googleDefaultURL = "https://generativelanguage.googleapis.com"
@@ -69,7 +71,7 @@ type googleResponse struct {
 // refs go first and the prompt last, the order Google's editing examples use.
 func (g google) Generate(ctx context.Context, r Request) ([]Image, []Failure, error) {
 	rate := r.Model.PerImage[r.Size]
-	key, err := r.Model.Key()
+	key, err := keys.For(ctx, r.Model)
 	if err != nil {
 		return nil, nil, err
 	}
