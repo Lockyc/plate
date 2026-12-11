@@ -38,6 +38,8 @@ Thresholds in `quality/cases.toml` only ever get stricter. Declaring a result im
 
 ## Branch and release
 
+Every release or deploy reads [`docs/release-queue.md`](docs/release-queue.md) first and runs each entry it makes due.
+
 Main-only. Semver, with `VERSION` as the single source, embedded in the binary. A release is a `vX.Y.Z` tag plus a GitHub release with notes, and the README is curated at each release.
 
 ## Commands
