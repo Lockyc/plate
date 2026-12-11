@@ -68,7 +68,7 @@ plate build site.manifest                                    # every target, ski
 
 Every command's usage line, and what it writes, refuses and caches: [docs/commands.md](docs/commands.md). How plate is built: [docs/design.md](docs/design.md).
 
-⚠ `inpaint`, `infill`, `upscale` and `generate` create pixels the source never had. A project that forbids this puts `synthesis = "forbid"` in a `plate.toml`, and they refuse to run. `generate` is the only command that needs an API key or spends money, and nothing in a build can reach it.
+⚠ `inpaint`, `infill`, `upscale`, `cutout --upscale` and `generate` create pixels the source never had. A project that forbids this puts `synthesis = "forbid"` in a `plate.toml`, and they refuse to run. `generate` is the only command that needs an API key or spends money, and nothing in a build can reach it.
 
 `count --track`'s re-ID model is MIT-licensed but trained on MSMT17, whose terms are research and non-commercial, so commercial use of `count --track` is not covered.
 
