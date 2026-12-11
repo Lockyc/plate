@@ -1,15 +1,8 @@
 # plate
 
-[![Release](https://img.shields.io/github/v/release/lockyc/plate?sort=semver&label=release)](https://github.com/lockyc/plate/releases/latest)
-![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555)
-![Go](https://img.shields.io/badge/go-1.27%2B-00ADD8?logo=go&logoColor=white)
-[![License](https://img.shields.io/github/license/lockyc/plate)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/lockyc/plate?sort=semver&label=release)](https://github.com/lockyc/plate/releases/latest) ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555) ![Go](https://img.shields.io/badge/go-1.27%2B-00ADD8?logo=go&logoColor=white) [![License](https://img.shields.io/github/license/lockyc/plate)](LICENSE)
 
-One command for the image, print and render jobs a project keeps redoing: lift a subject out of
-a photo, enlarge artwork, make a macOS app icon, render HTML to PNG or PDF, put a flyer two-up on
-a sheet for printing, cut a screen recording into a looping demo. Each operation wraps an engine
-at a pinned version and is measured against committed test images, so the same input gives the
-same output next year.
+One command for the image, print and render jobs a project keeps redoing: lift a subject out of a photo, enlarge artwork, make a macOS app icon, render HTML to PNG or PDF, put a flyer two-up on a sheet for printing, cut a screen recording into a looping demo. Each operation wraps an engine at a pinned version and is measured against committed test images, so the same input gives the same output next year.
 
 ![An arctic fox lying on grey rocks, and plate cutout's result: the fox alone on transparency, its fur edge intact against a ground the same colour](docs/screenshots/cutout.png)
 
@@ -22,16 +15,9 @@ go install github.com/lockyc/plate@latest
 plate doctor --install
 ```
 
-`plate doctor --install` downloads the engine plate manages itself (chrome-headless-shell, for
-every command that renders a page), checks every other engine against its pin, and prints the
-install command for any that is missing or too old, naming the commands that won't run until
-it's fixed.
+`plate doctor --install` downloads the engine plate manages itself (chrome-headless-shell, for every command that renders a page), checks every other engine against its pin, and prints the install command for any that is missing or too old, naming the commands that won't run until it's fixed.
 
-`uv` is the only Python tool to install. The ML commands (`cutout`, `inpaint`, `upscale`,
-`grade fit`, `count`) run through it; the first run of each downloads its dependencies and model
-weights — several GB on Linux, where PyTorch ships with CUDA — into those tools' own caches.
-They run on the GPU when PyTorch finds one; `PLATE_DEVICE=cpu` (or `mps`, `cuda`) chooses the
-device.
+`uv` is the only Python tool to install. The ML commands (`cutout`, `inpaint`, `upscale`, `grade fit`, `count`) run through it; the first run of each downloads its dependencies and model weights — several GB on Linux, where PyTorch ships with CUDA — into those tools' own caches. They run on the GPU when PyTorch finds one; `PLATE_DEVICE=cpu` (or `mps`, `cuda`) chooses the device.
 
 ## Usage
 
@@ -80,31 +66,19 @@ plate build site.manifest                                    # every target, ski
 | **Generate** | `generate` ⚠ / `generate accept` | Rounds of attempts at a character pose from reference images through a hosted image model, each with provenance |
 | | `doctor` | Checks every engine against its pin and installs the ones plate manages |
 
-Every command's usage line, and what it writes, refuses and caches:
-[docs/commands.md](docs/commands.md). How plate is built: [docs/design.md](docs/design.md).
+Every command's usage line, and what it writes, refuses and caches: [docs/commands.md](docs/commands.md). How plate is built: [docs/design.md](docs/design.md).
 
-⚠ `inpaint`, `infill`, `upscale` and `generate` create pixels the source never had. A project
-that forbids this puts `synthesis = "forbid"` in a `plate.toml`, and they refuse to run.
-`generate` is the only command that needs an API key or spends money, and nothing in a build
-can reach it.
+⚠ `inpaint`, `infill`, `upscale` and `generate` create pixels the source never had. A project that forbids this puts `synthesis = "forbid"` in a `plate.toml`, and they refuse to run. `generate` is the only command that needs an API key or spends money, and nothing in a build can reach it.
 
-`count --track`'s re-ID model is MIT-licensed but trained on MSMT17, whose terms are research
-and non-commercial, so commercial use of `count --track` is not covered.
+`count --track`'s re-ID model is MIT-licensed but trained on MSMT17, whose terms are research and non-commercial, so commercial use of `count --track` is not covered.
 
 ## Limits
 
-- **macOS 14 or later on Apple Silicon** runs every command; `clip`, `animate`, `walkthrough`, `pano` and `reframe`
-  need ffmpeg at its pinned minimum.
-- **`pano` reads the Insta360 X3 only**; another camera's clip is refused, since its IMU axes
-  are not known.
-- **Linux (glibc 2.28+, x86_64 or arm64)** runs every command except `cutout --coarse vision`,
-  which needs Apple Vision; `cutout` uses `--coarse birefnet` there. On arm64, Chrome for
-  Testing publishes no chrome-headless-shell, so supply one through
-  `PLATE_ENGINE_CHROME_HEADLESS_SHELL`.
-- **Intel Macs**: `cutout` and `upscale` refuse to run (PyTorch and ONNX Runtime publish no
-  build for them); `grade fit` needs macOS 14 or later; `inpaint` is untested.
-- `render` and `animate` run the page outside Chrome's sandbox with open network access: give
-  them only pages you trust.
+- **macOS 14 or later on Apple Silicon** runs every command; `clip`, `animate`, `walkthrough`, `pano` and `reframe` need ffmpeg at its pinned minimum.
+- **`pano` reads the Insta360 X3 only**; another camera's clip is refused, since its IMU axes are not known.
+- **Linux (glibc 2.28+, x86_64 or arm64)** runs every command except `cutout --coarse vision`, which needs Apple Vision; `cutout` uses `--coarse birefnet` there. On arm64, Chrome for Testing publishes no chrome-headless-shell, so supply one through `PLATE_ENGINE_CHROME_HEADLESS_SHELL`.
+- **Intel Macs**: `cutout` and `upscale` refuse to run (PyTorch and ONNX Runtime publish no build for them); `grade fit` needs macOS 14 or later; `inpaint` is untested.
+- `render` and `animate` run the page outside Chrome's sandbox with open network access: give them only pages you trust.
 
 ## Status
 
@@ -121,9 +95,7 @@ just quality  # the quality cases over quality/ (needs every engine and model)
 just mutants  # mutation run over the lines changed since the last release
 ```
 
-The quality cases run plate over the openly licensed and synthetic images in `quality/` and
-check each result against a measured threshold. Benchmarks, lockfiles and the release process:
-[CLAUDE.md](CLAUDE.md).
+The quality cases run plate over the openly licensed and synthetic images in `quality/` and check each result against a measured threshold. Benchmarks, lockfiles and the release process: [CLAUDE.md](CLAUDE.md).
 
 ## License
 
