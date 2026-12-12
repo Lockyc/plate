@@ -59,4 +59,4 @@ func Run(ctx context.Context, in, out string) error {
 	args := []string{"--image", frame, "--out", out, "--model", pins.DAT.Repo, "--revision", pins.DAT.Revision, "--file", pins.DAT.File}
 	_, err = ml.RunScript(ctx, "upscale.py", args, []string{frame}, []string{out})
 	return err
- }
+}
