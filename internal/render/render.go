@@ -31,7 +31,7 @@ import (
 	"github.com/lockyc/plate/internal/raster"
 )
 
-const usage = "render [--png out.png [--transparent]] [--jpeg out.jpg [--quality Q]] [--pdf out.pdf] [--html out.html] [--size WxH] [--scale S] [--blank-margin PX] [--budget MS] [--fail-if TEXT]... [--force] <page.html|URL>"
+const usage = "render [--png out.png [--transparent]] [--jpeg out.jpg [--quality Q]] [--pdf out.pdf] [--html out.html] [--size WxH] [--scale S] [--blank-margin PX] [--budget MS] [--fail-if TEXT]... [--cookies FILE] [--force] <page.html|URL>"
 
 const chrome = "chrome-headless-shell"
 
@@ -69,6 +69,7 @@ type job struct {
 	budget      int
 	blankMargin int
 	failIf      []string
+	cookies     []cookie // set in Chrome before the page loads
 	warn        io.Writer
 }
 
@@ -84,6 +85,7 @@ type Options struct {
 	Budget         int
 	BlankMargin    int // refuse ink within this many CSS px of the page edge; 0 is off
 	FailIf         []string
+	Cookies        string // a cookie file (readCookies) whose cookies the page loads with; "" for none
 	Transparent    bool
 	Force          bool // render even when the cache says nothing changed
 }
@@ -174,6 +176,14 @@ func Run(ctx context.Context, o Options, warn io.Writer) (Result, error) {
 	}
 	key := o
 	key.Page, key.Force = address(u, local, query), false
+	var cookies []cookie
+	if o.Cookies != "" {
+		if cookies, err = readCookies(o.Cookies); err != nil {
+			return Result{}, err
+		}
+		// Keyed by content, so a new session renders again.
+		key.Cookies = HashFile(o.Cookies)
+	}
 	for _, p := range []*string{&key.PNG, &key.PDF, &key.HTML, &key.JPEG} {
 		if *p != "" {
 			if *p, err = filepath.Abs(*p); err != nil {
@@ -182,7 +192,7 @@ func Run(ctx context.Context, o Options, warn io.Writer) (Result, error) {
 		}
 	}
 	j := job{local: local, png: o.PNG, pdf: o.PDF, html: o.HTML, jpeg: o.JPEG, quality: qualityOf(o), transparent: o.Transparent,
-		w: o.W, h: o.H, scale: o.Scale, budget: o.Budget, blankMargin: o.BlankMargin, failIf: o.FailIf, warn: warn}
+		w: o.W, h: o.H, scale: o.Scale, budget: o.Budget, blankMargin: o.BlankMargin, failIf: o.FailIf, cookies: cookies, warn: warn}
 	return Cached(ctx, "render", o.Page, key, key.Outputs(), o.Force, warn, j.run)
 }
 
@@ -201,6 +211,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var failIf cli.Multi
 	fs.Var(&failIf, "fail-if", "fail when `TEXT` appears in the page's markup (dumped DOM) or, with --pdf, the PDF's extracted text (repeatable)")
 	blankMargin := cli.Int(fs, "blank-margin", 0, "fail when ink sits within `PX` CSS px of a page edge, checked on the PDF's pages at 150 dpi or else the PNG (0 is off)")
+	cookies := fs.String("cookies", "", "load the page with the cookies in `FILE`: a Netscape cookie jar (curl -c) or a Playwright storage state, for a page behind a sign-in")
 	force := fs.Bool("force", false, "render even when nothing the page loaded and no output has changed since its last success")
 	rest, code, ok := cli.Parse(fs, args, 1)
 	if !ok {
@@ -211,7 +222,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return cli.Usage(stderr, "render", "%s", msg)
 	}
 	o := Options{Page: rest[0], PNG: *pngOut, PDF: *pdfOut, HTML: *htmlOut, JPEG: *jpegOut, Transparent: *transparent,
-		Scale: *scale, Budget: *budget, BlankMargin: *blankMargin, FailIf: failIf, Force: *force}
+		Scale: *scale, Budget: *budget, BlankMargin: *blankMargin, FailIf: failIf, Cookies: *cookies, Force: *force}
 	// An explicit --quality is passed as given; Validate and Run own the rules and the default.
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "quality" {

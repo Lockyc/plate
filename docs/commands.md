@@ -20,7 +20,7 @@ links:
 | `upscale` ⚠ | Enlarges 4× with DAT, sharpening existing detail without inventing texture | `plate upscale <in> <out.png>` |
 | `grade fit` | Recovers a reference image's colour grade as a lookup table | `plate grade fit --ref ref.png [--ref-crop x,y,w,h] [--exclude x,y,w,h]... [--level 8] [--min-inliers 40] <subject.png> <out-hald.png>` |
 | `grade apply` | Applies that lookup table, keeping transparency | `plate grade apply --clut hald.png <in> <out.png>` |
-| `render` | HTML to PNG, JPEG, PDF or settled HTML with headless Chrome, guarded against Chrome's silent failures, skipped when nothing changed | `plate render [--png out.png [--transparent]] [--jpeg out.jpg [--quality Q]] [--pdf out.pdf] [--html out.html] [--size WxH] [--scale S] [--blank-margin PX] [--budget MS] [--fail-if TEXT]... [--force] <page.html\|URL>` |
+| `render` | HTML to PNG, JPEG, PDF or settled HTML with headless Chrome, guarded against Chrome's silent failures, skipped when nothing changed | `plate render [--png out.png [--transparent]] [--jpeg out.jpg [--quality Q]] [--pdf out.pdf] [--html out.html] [--size WxH] [--scale S] [--blank-margin PX] [--budget MS] [--fail-if TEXT]... [--cookies FILE] [--force] <page.html\|URL>` |
 | `build` | Renders every target in a manifest in parallel, skipping the unchanged ones | `plate build [--out DIR] [--jobs N] [--force] [--fail-if TEXT]... <manifest> [NAME...]` |
 | `press` | Converts a PDF to a print master (text as outlines, vector under a Chrome gradient or repeating background; a page whose tile needs thousands of repeats flattened to one image at `--max-ppi` with its text; CMYK colour; brand colours at the exact CMYK given, black included: `000000=0,0,0,100` prints black in black ink alone; once any `--cmyk` is given, text in a K-only fill overprints unless `--knockout` or the file is flattened), refuses total ink over `--max-ink`, and checks the master against a soft proof; `--verify` checks an existing master and writes nothing | `plate press --icc profile.icc [--cmyk RRGGBB=C,M,Y,K]... [--max-ppi N] [--jpeg Q] [--max-rmse R] [--region x,y,w,h:max]... [--proof-width PX] [--max-ink PCT] [--knockout] (<in.pdf> <out.pdf> \| --verify <master.pdf> <in.pdf>)` |
 | `pdf info` | Prints a PDF's metadata and whether it has a text layer, which says whether to read its text or render its pages | `plate pdf info <in.pdf>` |
@@ -65,6 +65,8 @@ links:
 `render --png --transparent` gives the PNG an alpha channel: whatever the page leaves transparent (a `background: transparent` html and body) is alpha 0 rather than white, for artwork laid over other artwork.
 
 `render --jpeg` writes the screenshot as a JPEG at `--quality` (default 90); it needs `--size` and refuses `--transparent`.
+
+`render --cookies FILE` loads the page signed in: Chrome holds the file's cookies before the page loads. The file is a Netscape cookie jar, as `curl -c` writes it, or a Playwright storage state. A Secure cookie for a loopback host is sent over plain http, as a dev server serves it. A file with no cookie fails, and a changed file renders again.
 
 `render --blank-margin PX` fails when ink sits within PX CSS px of a page edge, where a printer cannot print: on every page of the PDF, or on the PNG when there is no PDF.
 

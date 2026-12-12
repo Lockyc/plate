@@ -111,6 +111,9 @@ func (j job) capture(ctx context.Context, setup []call, allowExit bool, shoot fu
 		{"Log.enable", nil},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": SettleJS}},
 	}, setup...)
+	if len(j.cookies) > 0 {
+		steps = append(steps, call{"Network.setCookies", map[string]any{"cookies": j.cookies}})
+	}
 	for _, s := range steps {
 		if err := conn.Call(ctx, session, s.method, s.params, nil); err != nil {
 			return err

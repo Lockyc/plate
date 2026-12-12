@@ -49,7 +49,7 @@ plate build site.manifest                                    # every target, ski
 | | `qr` | A QR code SVG any phone camera decodes |
 | | `glyphs` | A line of text's glyph outlines as JSON polygons, kerned, ready to extrude |
 | | `count` | Counts the people in photos and 360 frames, each counted person placed; with `--track`, how many different people passed through a run of 360 frames, as a range |
-| **Render** | `render` | HTML to PNG, JPEG, PDF or settled HTML with headless Chrome, skipped when nothing changed |
+| **Render** | `render` | HTML to PNG, JPEG, PDF or settled HTML with headless Chrome, signed in with a cookie file if asked, skipped when nothing changed |
 | | `build` | Renders every target in a manifest in parallel |
 | | `fonts` | Embeds web fonts into a CSS file, optionally cut to one language's characters |
 | | `slides` | Previews a Google Slides deck from its API JSON, one PNG per slide |
