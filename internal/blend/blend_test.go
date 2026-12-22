@@ -207,6 +207,38 @@ func TestDropInk(t *testing.T) {
 	}
 }
 
+// A line on the rim of a near face, over a far wall, with a layer between them:
+// the layer lands on the wall and leaves the line as it is.
+func TestInkDepth(t *testing.T) {
+	ink := color.NRGBA{40, 44, 52, 255}
+	face, wall := color.NRGBA{200, 200, 200, 255}, color.NRGBA{90, 90, 90, 255}
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 1))
+	for x, c := range []color.NRGBA{face, ink, wall, wall} {
+		img.SetNRGBA(x, 0, c)
+	}
+	base := rgba64(img)
+	d := &Depth{W: 4, H: 1, M: []float64{2, 9, 9, 9}}
+	yellow := image.NewNRGBA(img.Bounds())
+	for x := range 4 {
+		yellow.SetNRGBA(x, 0, color.NRGBA{240, 190, 60, 255})
+	}
+	layer := Layer{rgba64(yellow), &Depth{W: 4, H: 1, M: []float64{5, 5, 5, 5}}, 0.5, 1}
+	fixed := InkDepth(base, d, ink)
+	if fixed.M[1] != 2 || fixed.M[2] != 9 || d.M[1] != 9 {
+		t.Errorf("only the ink moves, to the face it edges, in a copy: %v from %v", fixed.M, d.M)
+	}
+	out, err := Composite(base, fixed, []Layer{layer}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.NRGBAAt(1, 0) != ink || out.NRGBAAt(0, 0) != face {
+		t.Errorf("a layer behind the face landed on its rim: %v %v", out.NRGBAAt(0, 0), out.NRGBAAt(1, 0))
+	}
+	if out.NRGBAAt(2, 0) == wall {
+		t.Error("the layer no longer lands on the wall behind it")
+	}
+}
+
 func TestCompositeSizeMismatch(t *testing.T) {
 	base := rgba64(solid(color.NRGBA{A: 255}))
 	if _, err := Composite(base, &Depth{W: 3, H: 1, M: make([]float64, 3)}, nil, nil); err == nil {

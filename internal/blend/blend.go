@@ -216,6 +216,28 @@ func DropInk(img *image.RGBA64, d *Depth, ink color.NRGBA) *image.RGBA64 {
 	return out
 }
 
+// InkDepth returns d with each pixel of exactly ink as near as the nearest
+// surface touching it. A renderer's depth pass holds its faces alone, so a
+// line on a face's rim, a pixel past the face, has the depth of what is
+// behind: a layer between the two would land on a line that is in front of it.
+func InkDepth(img *image.RGBA64, d *Depth, ink color.NRGBA) *Depth {
+	b := img.Bounds()
+	out := &Depth{W: d.W, H: d.H, M: append([]float64(nil), d.M...)}
+	for y := range d.H {
+		for x := range d.W {
+			if color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA) != ink {
+				continue
+			}
+			for ny := max(0, y-1); ny <= min(d.H-1, y+1); ny++ {
+				for nx := max(0, x-1); nx <= min(d.W-1, x+1); nx++ {
+					out.M[y*d.W+x] = min(out.M[y*d.W+x], d.M[ny*d.W+nx])
+				}
+			}
+		}
+	}
+	return out
+}
+
 // parseLayer reads path.png:depth.png:near:far:alpha[:layers]. Paths hold no
 // colon.
 func parseLayer(spec string) (img, depth string, near, far, alpha float64, layers int, err error) {
@@ -262,7 +284,7 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	baseFar := cli.Float(fs, "base-far", 0, "depth_far of the base's depth pass, metres (required)")
 	var specs cli.Multi
 	fs.Var(&specs, "layer", "a translucent pass, laid over far to near: layer.png:depth.png:near:far:alpha[:layers]; alpha is one face's, applied `layers` times (default 1; a closed solid has 2)")
-	inkHex := fs.String("ink", "", "the colour the renderer draws its lines in, RRGGBB: taken out of every layer, so a layer lands as its surfaces alone")
+	inkHex := fs.String("ink", "", "the colour the renderer draws its lines in, RRGGBB: taken out of every layer, so a layer lands as its surfaces alone, and in the base as near as the surface it edges")
 	layerGain := cli.Float(fs, "layer-gain", 1, "a factor every layer's colour is multiplied by, clamped at 255, after --ink: a renderer's lighting made brighter after shading")
 	linesPath := fs.String("lines", "", "a PNG of edges seen through the layers, the base's size: laid on the farthest surface under the layers, only where a layer lands")
 	out := fs.String("out", "", "the PNG to write (required)")
@@ -299,6 +321,9 @@ func Main(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	bd, err := ReadDepth(*baseDepth, *baseNear, *baseFar)
 	if err != nil {
 		return cli.Fail(stderr, "blend", err)
+	}
+	if ink != nil && bd.W == img.Bounds().Dx() && bd.H == img.Bounds().Dy() {
+		bd = InkDepth(img, bd, *ink)
 	}
 	var layers []Layer
 	for _, s := range specs {
