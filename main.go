@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/lockyc/plate/internal/adjust"
 	"github.com/lockyc/plate/internal/animate"
 	"github.com/lockyc/plate/internal/blend"
 	"github.com/lockyc/plate/internal/build"
@@ -69,6 +70,7 @@ var commands = []command{
 	{"slides", "preview a Google Slides deck from its Slides API JSON, one PNG per slide", slides.Main, false},
 	{"shrink", "resize down to a small, sharp PNG or WebP for the web", shrink.Main, false},
 	{"crop", "cut a box out of an image, measured on it as displayed", crop.Main, false},
+	{"adjust", "straighten a photo and set its light and colour", adjust.Main, false},
 	{"icon", "a macOS .icns and PNGs from an edge-to-edge tile, in Apple's icon grid", icon.Main, false},
 	{"blend", "translucent render layers over an opaque render, depth-tested per pixel", blend.Main, false},
 	{"gain", "scale a render's colours by a factor, where a mask selects", gain.Main, false},

@@ -691,6 +691,50 @@ params = { a = "{tmp:o.png}", b = "{tmp:ref.png}", channels = "alpha" }
 max    = 0.0147
 
 [[case]]
+name   = "adjust-rotate-keeps-detail"
+why    = "straightening a photo resamples every pixel: a soft filter loses the fine strokes, and the turn must land level on the original"
+setup  = [
+  ["magick", "{asset:detail-photo.jpg}", "-resize", "400%", "-virtual-pixel", "edge", "-filter", "Lanczos", "-distort", "SRT", "-3", "-resize", "25%", "-depth", "16", "{tmp:tilt.png}"],
+  ["magick", "{asset:detail-photo.jpg}", "-gravity", "center", "-crop", "1500x1000+0+0", "+repage", "{tmp:level.png}"],
+]
+run    = ["adjust", "--rotate", "3", "{tmp:tilt.png}", "{tmp:o.png}"]
+post   = [["magick", "{tmp:o.png}", "-gravity", "center", "-crop", "1500x1000+0+0", "+repage", "{tmp:mid.png}"]]
+metric = "rmse"
+params = { a = "{tmp:mid.png}", b = "{tmp:level.png}" }
+max    = 0.0240
+
+[[case]]
+name   = "adjust-rotate-leaves-no-edge"
+why    = "the corners of a turned photo are empty, and filling them makes up pixels: the cut must leave none in"
+setup  = [["magick", "-size", "1200x900", "xc:#4080c0", "{tmp:flat.png}"]]
+run    = ["adjust", "--rotate", "-7", "{tmp:flat.png}", "{tmp:o.png}"]
+metric = "pixel"
+params = { image = "{tmp:o.png}", at = "0.0,0.0", color = "#4080c0" }
+max    = 0.001
+
+[[case]]
+name   = "adjust-rotate-then-tone-has-no-specks"
+why    = "the turn's filter overshoots past black beside a bright line, and a lookup read outside its table gives specks of another colour"
+setup  = [
+  ["magick", "-size", "600x400", "xc:#00001c", "-fill", "#ffffff", "-draw", "line 40,20 560,380 line 40,380 560,20", "{tmp:lines.png}"],
+  ["plate", "adjust", "--rotate", "3", "{tmp:lines.png}", "{tmp:turned.png}"],
+  ["plate", "adjust", "--shadows", "35", "--saturation", "8", "{tmp:turned.png}", "{tmp:ref.png}"],
+]
+run    = ["adjust", "--rotate", "3", "--shadows", "35", "--saturation", "8", "{tmp:lines.png}", "{tmp:o.png}"]
+metric = "rmse"
+params = { a = "{tmp:o.png}", b = "{tmp:ref.png}" }
+max    = 0.002
+
+[[case]]
+name   = "adjust-exposure-is-linear-light"
+why    = "one stop is twice the light: a gain on the coded values would leave mid grey too bright and shift its colour"
+setup  = [["magick", "-size", "64x64", "xc:#767676", "{tmp:grey.png}"]]
+run    = ["adjust", "--exposure", "1", "{tmp:grey.png}", "{tmp:o.png}"]
+metric = "pixel"
+params = { image = "{tmp:o.png}", at = "0.5,0.5", color = "#a2a2a2" }
+max    = 0.006
+
+[[case]]
 name   = "shrink-png-size"
 why    = "a web PNG must be compressed as far as zlib goes; magick's default settings leave about 15% on flat artwork"
 setup  = [["plate", "render", "--png", "{tmp:big.png}", "--transparent", "--size", "256x256", "--scale", "4.21875", "{asset:shrink-target.html}"]]
