@@ -92,7 +92,7 @@ var Engines = []Engine{
 		Name: "magick", Kind: Minimum,
 		VersionArgs: []string{"-version"}, VersionRe: `Version: ImageMagick (\d+\.\d+\.\d+(?:-\d+)?)`, Min: "7.1.0",
 		Install: map[string]string{"darwin": "brew install imagemagick", "linux": "install ImageMagick from https://imagemagick.org/script/download.php (distribution packages are often too old)"},
-		UsedBy:  []string{"cutout", "infill", "inpaint", "grade", "upscale", "shrink", "adjust", "render", "build", "clip", "animate"},
+		UsedBy:  []string{"cutout", "infill", "inpaint", "grade", "upscale", "shrink", "adjust", "crop", "generate", "render", "build", "clip", "animate"},
 	},
 	{
 		Name: "gs", Kind: Minimum,
@@ -100,7 +100,7 @@ var Engines = []Engine{
 		Install: map[string]string{"darwin": "brew install ghostscript", "linux": "sudo apt install ghostscript"},
 		UsedBy:  []string{"press"},
 	},
-	poppler("pdfinfo", "render", "build", "press", "pdf", "impose"),
+	poppler("pdfinfo", "render", "build", "press", "pdf", "impose", "marks"),
 	poppler("pdffonts", "press"),
 	poppler("pdfimages", "press", "pdf"),
 	poppler("pdftotext", "render", "build", "pdf"),
@@ -122,7 +122,7 @@ var Engines = []Engine{
 		Name: "qpdf", Kind: Minimum,
 		VersionArgs: []string{"--version"}, VersionRe: `qpdf version (\d+\.\d+\.\d+)`, Min: "11.0.0",
 		Install: map[string]string{"darwin": "brew install qpdf", "linux": "sudo apt install qpdf"},
-		UsedBy:  []string{"press", "impose", "build"},
+		UsedBy:  []string{"press", "pdf", "impose", "marks", "build"},
 	},
 	{
 		Name: "fix-qdf", Kind: Minimum,
@@ -158,7 +158,7 @@ var Engines = []Engine{
 			"darwin/amd64": chs("mac-x64", "342b6f94805bc36cfd19118e34991d8416956d79189cf027c6c1fd74d75b91b7"),
 			"linux/amd64":  chs("linux64", "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af"),
 		}},
-		UsedBy: []string{"render", "build", "doc", "slides", "clip", "animate", "icon", "walkthrough"},
+		UsedBy: []string{"render", "build", "doc", "slides", "clip", "animate", "icon", "walkthrough", "generate"},
 	},
 }
 

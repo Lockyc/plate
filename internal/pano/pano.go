@@ -192,7 +192,10 @@ func (j job) writeVideo(ctx context.Context, front, back, maps string, meta insv
 	if err := outdir.RefuseExisting(dir, []string{"pano.mp4", "pano.tsv"}); err != nil {
 		return err
 	}
-	times := video.FrameTimes(j.from, end, fps)
+	times, err := video.FrameTimes(j.from, end, fps)
+	if err != nil {
+		return err
+	}
 	rots, err := Rotations(meta.IMU, times, j.mode)
 	if err != nil {
 		return err

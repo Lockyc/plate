@@ -12,15 +12,16 @@ The architecture plate is built to; [roadmap.md](roadmap.md) tracks what is buil
 
 ## Shape
 
-One Go binary, `go install`-able. Each subcommand is one generic operation; nothing project-specific (crop boxes, paths, colours, thresholds tuned to one image) lives here. A project keeps a short recipe that supplies those and calls plate. A plain crop stays a `magick` call in the recipe, because wrapping it would add nothing; a resize down for the web goes through `shrink`, whose filter and encoders are measured.
+One Go binary, `go install`-able. Each subcommand is one generic operation; nothing project-specific (crop boxes, paths, colours, thresholds tuned to one image) lives here. A project keeps a short recipe that supplies those and calls plate.
 
 ```
 main.go              dispatch
 internal/<op>/       one package per command (cutout, inpaint, infill, upscale,
-                     grade, render, build, press, pdf, impose, marks, doc,
+                     adjust, crop, grade, render, build, press, pdf, impose, marks, doc,
                      slides, shrink, icon, blend, diff, clip, animate, walkthrough, fonts, qr,
                      glyphs, gain, generate,
                      doctor)
+internal/keys/       a provider's API key, and where it came from
 internal/genai/      the one way a hosted image model is called
 internal/cdp/        a DevTools-protocol session with Chrome over --remote-debugging-pipe
 internal/video/      the encode, checks and whole-set publish clip and animate share;
@@ -90,7 +91,7 @@ Every torch model runs on the device `internal/ml/plate_device.py` picks, which 
 
 `internal/genai` is the one way a hosted image model is called, as `internal/engine` is for executables. Each provider is a `genai.Provider` registered by name (`genai.For`); its calls go through the shared client in internal/genai/http.go, which bounds each call (`callTimeout`), retries a 429 or 5xx (`backoff`, `Retry-After`), starts every error with the provider and names the key variable on an auth refusal (which fails a round only when every attempt meets it, `fanOut`), and refuses a redirect that would carry a key header off its scheme and host. `PLATE_GENAI_<PROVIDER>_URL` points a provider at an httptest server, as `PLATE_ENGINE_<NAME>` does for an engine.
 
-Every model a provider can call is a `pins.ImageModel` in internal/pins/imagemodels.go: its ID, its key variable, its billing shape (each attempt's cost and `genai.Image.CostBasis` come from it), the sizes, references and request fields it takes; `genai.Check` refuses a round outside them before a round is claimed. The first entry per provider is that provider's default model; the entry marked `Default` is what a run without `--provider` uses (`pins.DefaultImageModel`). A key is read only from the environment (`pins.ImageModel.Key`) and is never part of an error or a record.
+Every model a provider can call is a `pins.ImageModel` in internal/pins/imagemodels.go: its ID, its key variable, its billing shape (each attempt's cost and `genai.Image.CostBasis` come from it), the sizes, references and request fields it takes; `genai.Check` refuses a round outside them before a round is claimed. The first entry per provider is that provider's default model; the entry marked `Default` is what a run without `--provider` uses (`pins.DefaultImageModel`). A key is found only by `internal/keys` (its variable, else the user's `key_command`) and is never part of an error or a record.
 
 Only `internal/generate` and main may import `internal/genai` (`TestOnlyGenerateReachesGenai` walks every package's imports), so a re-render never reaches the network for pixels.
 

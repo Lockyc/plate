@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -78,15 +79,22 @@ func TestEngineUsedByNamesCommands(t *testing.T) {
 }
 
 // engineImports are the imports through which a command's package runs an
-// engine: ml runs uv; video and frames run ffmpeg and ffprobe.
+// engine, whichever of its functions they call.
 var engineImports = map[string][]string{
 	`"github.com/lockyc/plate/internal/ml"`:     {"uv"},
 	`"github.com/lockyc/plate/internal/video"`:  {"ffmpeg", "ffprobe"},
 	`"github.com/lockyc/plate/internal/frames"`: {"ffmpeg", "ffprobe"},
+	`"github.com/lockyc/plate/internal/frame"`:  {"magick"},
+	`"github.com/lockyc/plate/internal/render"`: {"chrome-headless-shell"},
+	`"github.com/lockyc/plate/internal/cdp"`:    {"chrome-headless-shell"},
+	`"github.com/lockyc/plate/internal/sheet"`:  {"qpdf", "pdfinfo"},
+	`"github.com/lockyc/plate/internal/pdf"`:    {"pdfinfo"},
 }
 
-// A command whose package runs ffmpeg, ffprobe or uv, directly or through
-// an engineImports package, is in that engine's UsedBy, so doctor names it.
+var engineCall = regexp.MustCompile(`Engine:\s*"([a-z-]+)"`)
+
+// A command whose package runs an engine, directly or through an engineImports
+// package, is in that engine's UsedBy, so doctor names it.
 func TestEngineUsedByNamesEveryCaller(t *testing.T) {
 	for _, c := range commands {
 		files, _ := filepath.Glob(filepath.Join("internal", c.name, "*.go"))
@@ -106,10 +114,8 @@ func TestEngineUsedByNamesEveryCaller(t *testing.T) {
 					}
 				}
 			}
-			for _, e := range []string{"ffmpeg", "ffprobe", "uv"} {
-				if bytes.Contains(b, []byte(`Engine: "`+e+`"`)) {
-					need[e] = true
-				}
+			for _, m := range engineCall.FindAllSubmatch(b, -1) {
+				need[string(m[1])] = true
 			}
 		}
 		for e := range need {

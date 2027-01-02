@@ -155,6 +155,7 @@ func TestIconRefuses(t *testing.T) {
 		{[]string{"--png", "2048:" + png, tile(t)}, "PX:out.png"},
 		{[]string{"--png", png, tile(t)}, "PX:out.png"},
 		{[]string{"--png", "64:" + png, filepath.Join(dir, "tile.jpg")}, ".svg or a .png"},
+		{[]string{"--png", "64:" + png, "--png", "128:" + png, tile(t)}, "named for two outputs"},
 	}
 	for _, c := range cases {
 		var e bytes.Buffer
@@ -164,6 +165,19 @@ func TestIconRefuses(t *testing.T) {
 		if _, err := os.Stat(png); err == nil {
 			t.Errorf("%q wrote %s", c.args, png)
 		}
+	}
+}
+
+func TestIconNeverOverwritesItsTile(t *testing.T) {
+	stubChrome(t)
+	src := filepath.Join(t.TempDir(), "tile.png")
+	os.WriteFile(src, []byte("artwork"), 0o644)
+	var e bytes.Buffer
+	if code := Main(context.Background(), []string{"--png", "512:" + src, src}, &bytes.Buffer{}, &e); code != 2 || !strings.Contains(e.String(), "is the tile") {
+		t.Errorf("code %d, %q", code, e.String())
+	}
+	if b, _ := os.ReadFile(src); string(b) != "artwork" {
+		t.Error("the tile was overwritten")
 	}
 }
 

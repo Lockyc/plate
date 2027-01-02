@@ -232,6 +232,32 @@ func TestMarksBledPageFillsBleed(t *testing.T) {
 	}
 }
 
+// A page of another shape is refused, never stretched onto the trim.
+func TestMarksRefusesAPageOfAnotherShape(t *testing.T) {
+	page := func(w, h float64, rotate int) pdf.Page {
+		return pdf.Page{Crop: [4]float64{0, 0, mm(w), mm(h)}, Rotate: rotate}
+	}
+	for _, c := range []struct {
+		name string
+		p    pdf.Page
+		ok   bool
+	}{
+		{"exact", page(606, 906, 0), true},
+		{"rounded", page(606-2, 906+2, 0), true},
+		{"half size", page(303, 453, 0), true},
+		{"turned by its Rotate", page(906, 606, 90), true},
+		{"swapped sides", page(906, 606, 0), false},
+		{"A1", page(594, 841, 0), false},
+	} {
+		if err := fits(c.p, mm(3), Trim{600, 900}); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	if err := fits(page(10, 900, 0), mm(3), Trim{}); err != nil {
+		t.Errorf("no trim: %v", err)
+	}
+}
+
 func TestParseTrim(t *testing.T) {
 	if tr, err := ParseTrim("600x900"); err != nil || tr != (Trim{600, 900}) {
 		t.Errorf("600x900: %v, %v", tr, err)

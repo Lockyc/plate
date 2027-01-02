@@ -126,6 +126,19 @@ func TestWithTileFormsDrawsARepeatPerCell(t *testing.T) {
 	}
 }
 
+// Q restores the fill colour with the rest of the graphics state.
+func TestWithTileFormsFollowsTheFillThroughQ(t *testing.T) {
+	for name, content := range map[string]string{
+		"a plain fill after the pattern's block": "10 10 80 80 re\nf\nQ\nq\nQ\n0 0 5 5 re",
+		"the pattern after a nested plain fill":  "q\n0 g\n0 0 5 5 re\nf\nQ\n10 10 80 80 re",
+	} {
+		out, n, err := withTileForms([]byte(tileQDF(content, "0 0 100 100")))
+		if err != nil || n != 1 || !strings.Contains(string(out), "q\n10 10 80 80 re\nW n") {
+			t.Errorf("%s: %d fills redrawn, err %v:\n%s", name, n, err, out)
+		}
+	}
+}
+
 func TestWithTileFormsLeavesWhatItCannotProve(t *testing.T) {
 	for name, q := range map[string]string{
 		// Cells that overlap draw in an order a form per cell would not keep.

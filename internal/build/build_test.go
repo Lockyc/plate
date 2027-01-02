@@ -608,6 +608,21 @@ func TestBuildDuplexGoesWhenBackFails(t *testing.T) {
 	}
 }
 
+// A back refused for what it loaded is a failed back, though it rendered and
+// comes after its front in the manifest.
+func TestBuildDuplexGoesWhenBackIsRefused(t *testing.T) {
+	e := setupDuplex(t)
+	dist := filepath.Join(e.dir, "dist")
+	t.Setenv("FIXTURE_LOADS", filepath.ToSlash(filepath.Join(dist, "f.pdf")))
+	code := e.run(e.manifest)
+	if code != 1 || !strings.Contains(e.stderr.String(), "failed f: back: b failed") || !strings.Contains(e.stderr.String(), "failed b: loads f's output") {
+		t.Fatalf("code %d: %s", code, e.stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(dist, "f-duplex.pdf")); err == nil {
+		t.Error("a duplex file was written from a refused back")
+	}
+}
+
 func TestBuildDuplexMarksWritesTheCopy(t *testing.T) {
 	e := setupDuplex(t)
 	os.WriteFile(e.manifest, []byte("f  f.html  560x792  1  pdf  marks back=b\nb  b.html  560x792  1  pdf\n"), 0o644)

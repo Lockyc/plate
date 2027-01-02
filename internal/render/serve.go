@@ -56,8 +56,7 @@ type loadSet struct {
 
 // server is a loopback HTTP proxy that Chrome is pointed at for the length
 // of one render. It exists so plate sees every file the page loads, which is
-// what the render cache keys on: Chrome's NetLog does not log file:// loads,
-// and a CDP client would be a whole new protocol client for the same answer.
+// what the render cache keys on: Chrome's NetLog does not log file:// loads.
 //
 // It never redirects and never lists a directory. http.ServeFile would turn
 // /index.html into ./, so a page's own address would stop being the file

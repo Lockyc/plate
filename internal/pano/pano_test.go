@@ -186,6 +186,16 @@ func TestVideo(t *testing.T) {
 	}
 }
 
+func TestVideoBetweenTwoFrames(t *testing.T) {
+	_, back := clip(t, "VID_20261122_120701_00_001.insv", 2)
+	stubs(t, "2.0")
+	var stdout, stderr bytes.Buffer
+	code := Main(context.Background(), []string{"--video", "--from", "1.01", "--to", "1.03", "--width", "256", "--out", t.TempDir(), back}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "no frame falls between") {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+}
+
 func TestPairMissing(t *testing.T) {
 	front, back := clip(t, "VID_20261122_120701_00_001.insv", 1)
 	os.Remove(back)

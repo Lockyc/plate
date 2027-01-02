@@ -35,11 +35,9 @@ const usage = "render [--png out.png [--transparent]] [--jpeg out.jpg [--quality
 
 const chrome = "chrome-headless-shell"
 
-// maxSide and maxPixels bound a PNG to the largest screenshot verified whole
-// on the pinned chrome-headless-shell: 16384×16384 device px of a full-bleed
-// photo, with a sentinel in the far corner. Chrome has cut larger
-// screenshots short with a valid header and exit 0, so a size nobody has
-// verified is refused rather than trusted.
+// maxSide and maxPixels bound a PNG's size. Chrome cuts a screenshot too large
+// for it short with a valid header and exit 0, and it has done so inside these
+// bounds: docs/roadmap.md holds the sizes measured.
 const (
 	maxSide   = 16384
 	maxPixels = 16384 * 16384

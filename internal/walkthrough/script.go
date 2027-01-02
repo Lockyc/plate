@@ -105,8 +105,8 @@ func (s *Script) validate(dir string) Problems {
 	if s.Version != 1 {
 		add("version: want 1")
 	}
-	if s.Name == "" {
-		add("name: required")
+	if !clip.ValidName(s.Name) {
+		add(clip.WantName)
 	}
 	// The mp4 is H.264 4:2:0, which needs even sides.
 	if s.Width < 0 {

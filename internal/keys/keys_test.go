@@ -51,6 +51,20 @@ func TestUnsetWithoutConfigNamesBothRoutes(t *testing.T) {
 	}
 }
 
+func TestAnEmptyKeyCommandIsNone(t *testing.T) {
+	cfg := setup(t)
+	writeKeyCommand(t, cfg, "true")
+	if err := os.WriteFile(filepath.Join(cfg, "plate", "config.toml"), []byte("key_command = []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := For(context.Background(), model); err == nil || !strings.Contains(err.Error(), "needs an API key") {
+		t.Errorf("got %v", err)
+	}
+	if s := Source(context.Background(), model); s != "not set" {
+		t.Errorf("Source = %q", s)
+	}
+}
+
 func TestEnvironmentWins(t *testing.T) {
 	cfg := setup(t)
 	writeKeyCommand(t, cfg, "echo from-command")

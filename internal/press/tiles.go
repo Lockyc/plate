@@ -132,9 +132,8 @@ func tilesOf(qdf []byte) map[string]tile {
 
 // withTileForms rewrites every fill of a tile in each page's content and
 // each form's to a form draw, turns the tiles it used into forms, and returns
-// how many fills it rewrote. A tile is used only where it spans everything
-// the stream shows (the page's MediaBox, a form's BBox), so no other tile
-// could be seen. A page whose content is split over several streams, and any
+// how many fills it rewrote. A tile smaller than what a fill shows is drawn
+// once per cell (instances). A page whose content is split over several streams, and any
 // use of a pattern but a plain fill, stay as they are.
 func withTileForms(qdf []byte) ([]byte, int, error) {
 	all := tilesOf(qdf)
@@ -229,11 +228,13 @@ func patternNames(owner []byte, objs map[string][]byte) map[string]string {
 // stays a pattern.
 const maxInstances = 4000
 
-// gstate is the part of the graphics state tileFills follows: the CTM and the
-// bounding box, in the stream's own space, of the clip.
+// gstate is the part of the graphics state tileFills follows: the CTM, the
+// bounding box, in the stream's own space, of the clip, and the object of the
+// tile the fill colour is.
 type gstate struct {
 	ctm  matrix
 	clip [4]float64
+	fill string
 }
 
 // tileFills rewrites the fills of tiles in the content s, whose visible area
@@ -246,9 +247,8 @@ func tileFills(s []byte, shown [4]float64, all map[string]tile, names map[string
 	}
 	var (
 		edits       []edit
-		st          = gstate{identity, shown}
+		st          = gstate{identity, shown, ""}
 		saved       []gstate
-		fill        string // the object of the tile the fill colour is
 		pathFrom    = -1
 		points      [][2]float64 // the path's points, in user space
 		bounded     bool         // whether points holds all of them
@@ -297,11 +297,11 @@ func tileFills(s []byte, shown [4]float64, all map[string]tile, names map[string
 				st.ctm = matrix{math.NaN()}
 			}
 		case "cs", "sc", "g", "rg", "k":
-			fill, pathFrom, pendingClip = "", -1, false
+			st.fill, pathFrom, pendingClip = "", -1, false
 		case "scn":
-			fill, pathFrom, pendingClip = "", -1, false
+			st.fill, pathFrom, pendingClip = "", -1, false
 			if len(args) == 1 && len(args[0]) > 0 && args[0][0] == '/' {
-				fill = names[string(args[0])]
+				st.fill = names[string(args[0])]
 			}
 		case "m", "l", "v", "y", "c", "re", "h":
 			if pathFrom < 0 {
@@ -331,7 +331,7 @@ func tileFills(s []byte, shown [4]float64, all map[string]tile, names map[string
 		case "n":
 			endPath()
 		case "f", "F", "f*":
-			t, isTile := all[fill]
+			t, isTile := all[st.fill]
 			inv, invertible := st.ctm.inverse()
 			if isTile && pathFrom >= 0 && invertible {
 				if cells, ok := instances(t, intersect(intersect(shown, st.clip), pathBox())); ok {

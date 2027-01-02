@@ -134,6 +134,25 @@ func place(p pdf.Page, bleed float64, trim Trim) sheet.Sheet {
 	}
 }
 
+// grid is the most a side Chrome prints differs from the side asked for: it
+// rounds to multiples of 8 CSS px.
+const grid = 6
+
+// fits refuses a page that isn't the shape of its trim plus the bleed, which
+// scaling to it would stretch. Chrome's rounding of either side is allowed for.
+func fits(p pdf.Page, bleed float64, trim Trim) error {
+	if trim == (Trim{}) {
+		return nil
+	}
+	w, h := p.Size()
+	tw, th := mm(trim.W)+2*bleed, mm(trim.H)+2*bleed
+	if tw*(h-grid) > th*(w+grid) || th*(w-grid) > tw*(h+grid) {
+		in := func(v float64) string { return num(math.Round(v*254/72) / 10) }
+		return fmt.Errorf("is %s x %s mm, not the shape of the trim plus its bleed, %s x %s mm", in(w), in(h), in(tw), in(th))
+	}
+	return nil
+}
+
 // Main runs `plate marks`.
 func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := cli.Flags("marks", usage, stderr)
@@ -179,6 +198,9 @@ func Run(ctx context.Context, in, out string, bleedMM float64, trim Trim, force 
 		}
 		sheets := make([]sheet.Sheet, len(pages))
 		for i, p := range pages {
+			if err := fits(p, mm(bleedMM), trim); err != nil {
+				return nil, fmt.Errorf("page %d: %w", i+1, err)
+			}
 			sheets[i] = place(p, mm(bleedMM), trim)
 		}
 		return sheets, nil

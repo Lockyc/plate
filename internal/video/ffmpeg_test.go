@@ -55,15 +55,21 @@ func TestSeekIsAQuarterFrameEarly(t *testing.T) {
 }
 
 func TestFrameTimes(t *testing.T) {
-	if got, want := FrameTimes(0.4, 1, 5), []float64{0.4, 0.6, 0.8}; !slices.Equal(got, want) {
-		t.Errorf("FrameTimes(0.4, 1, 5) = %v, want %v", got, want)
+	if got, err := FrameTimes(0.4, 1, 5); err != nil || !slices.Equal(got, []float64{0.4, 0.6, 0.8}) {
+		t.Errorf("FrameTimes(0.4, 1, 5) = %v, %v", got, err)
 	}
 	// from between frames starts at the next; end is exclusive
-	if got, want := FrameTimes(0.05, 0.3, 10), []float64{0.1, 0.2}; !slices.Equal(got, want) {
-		t.Errorf("FrameTimes(0.05, 0.3, 10) = %v, want %v", got, want)
+	if got, err := FrameTimes(0.05, 0.3, 10); err != nil || !slices.Equal(got, []float64{0.1, 0.2}) {
+		t.Errorf("FrameTimes(0.05, 0.3, 10) = %v, %v", got, err)
 	}
-	if got := FrameTimes(0, 1, 30000.0/1001); len(got) != 30 {
+	if got, _ := FrameTimes(0, 1, 30000.0/1001); len(got) != 30 {
 		t.Errorf("1 s at 29.97 fps: %d frames, want 30", len(got))
+	}
+}
+
+func TestFrameTimesRefusesAGapBetweenFrames(t *testing.T) {
+	if got, err := FrameTimes(5.01, 5.03, 30); err == nil {
+		t.Errorf("FrameTimes(5.01, 5.03, 30) = %v, want an error", got)
 	}
 }
 

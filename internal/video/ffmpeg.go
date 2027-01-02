@@ -75,13 +75,16 @@ func Seek(t, fps float64) string {
 }
 
 // FrameTimes are the times of a video's frames at fps from the first at or
-// after from to the last before end.
-func FrameTimes(from, end, fps float64) []float64 {
+// after from to the last before end, and an error when none falls between.
+func FrameTimes(from, end, fps float64) ([]float64, error) {
 	var times []float64
 	for k := int(math.Ceil(from*fps - 1e-6)); float64(k)/fps < end-1e-6; k++ {
 		times = append(times, float64(k)/fps)
 	}
-	return times
+	if len(times) == 0 {
+		return nil, fmt.Errorf("no frame falls between %.3f s and %.3f s at %.4g fps", from, end, fps)
+	}
+	return times, nil
 }
 
 // FilterPath escapes a path for a filtergraph option value.

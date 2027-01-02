@@ -30,6 +30,7 @@ import (
 
 	"github.com/lockyc/plate/internal/atomicfile"
 	"github.com/lockyc/plate/internal/cli"
+	"github.com/lockyc/plate/internal/engine"
 	"github.com/lockyc/plate/internal/render"
 )
 
@@ -106,6 +107,21 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mime, ok := mimes[strings.ToLower(filepath.Ext(tile))]
 	if !ok {
 		return usageErr("%s: the tile must be an .svg or a .png", tile)
+	}
+	var outs []string
+	if *icns != "" {
+		outs = append(outs, *icns)
+	}
+	for _, p := range pngs {
+		outs = append(outs, p.path)
+	}
+	for i, o := range outs {
+		if engine.SameFile(o, tile) {
+			return usageErr("%s is the tile; name another output", o)
+		}
+		if slices.ContainsFunc(outs[:i], func(e string) bool { return engine.SameFile(e, o) }) {
+			return usageErr("%s is named for two outputs", o)
+		}
 	}
 	if err := run(ctx, tile, mime, *icns, pngs); err != nil {
 		return cli.Fail(stderr, "icon", err)

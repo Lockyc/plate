@@ -132,9 +132,17 @@ var actions = []string{"tap", "long_press", "swipe", "drag", "type", "key", "wai
 var optionalFields = []string{"target", "to", "direction", "distance", "duration_ms", "text", "cps", "key", "timeout_ms"}
 
 var (
-	nameRE     = regexp.MustCompile(`^[a-z0-9-]+$`)
+	outputName = regexp.MustCompile(`^[a-z0-9-]+$`)
 	directions = []string{"left", "right", "up", "down"}
 )
+
+// WantName is the fault of a script whose name ValidName refuses.
+const WantName = "name: want [a-z0-9-]+"
+
+// ValidName reports whether a script's name can lead its outputs' file names,
+// which are removed before a render: a path separator would reach files outside
+// the output directory.
+func ValidName(name string) bool { return outputName.MatchString(name) }
 
 // Load reads, validates, defaults and expands the script at path.
 func Load(path string) (*Script, error) {
@@ -185,8 +193,8 @@ func (s *Script) validate() Problems {
 	if s.Version != 1 {
 		add("version: want 1")
 	}
-	if !nameRE.MatchString(s.Name) {
-		add("name: want [a-z0-9-]+")
+	if !ValidName(s.Name) {
+		add(WantName)
 	}
 	if !slices.Contains([]string{"ios", "macos", "android"}, s.Platform) {
 		add("platform: want ios, macos or android")

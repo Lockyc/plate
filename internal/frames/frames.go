@@ -14,8 +14,10 @@ import (
 // ViewerRGB decodes an encode the way Chromium draws it: 4:2:0 chroma
 // interpolated bilinearly at every pixel. Chromium's frame matches it to
 // RMSE 0.0001, and swscale's default bicubic chroma to only 0.03, so a
-// measure on the default decode scores colour fringes no viewer sees.
-const ViewerRGB = "scale=in_color_matrix=bt709:in_range=auto:flags=accurate_rnd+full_chroma_int+bilinear,format=rgb24"
+// measure on the default decode scores colour fringes no viewer sees. The
+// chroma siting is fixed: ffmpeg 9.1 takes it from the stream's tag otherwise,
+// so an encode and an untagged reference of the same pixels decode apart.
+const ViewerRGB = "scale=in_color_matrix=bt709:in_range=auto:in_chroma_loc=center:flags=accurate_rnd+full_chroma_int+bilinear,format=rgb24"
 
 // Decode has ffmpeg write src through vf and then outArgs as
 // prefix%05d.png. It decodes into a temporary directory and moves the

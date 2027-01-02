@@ -19,6 +19,7 @@ func write(t *testing.T, body string) string {
 func TestLoadRejects(t *testing.T) {
 	cases := []struct{ name, body, want string }{
 		{"unknown action", "version=1\nname=\"w\"\n[[step]]\naction=\"hover\"\n", "step[0].action"},
+		{"no name", "version=1\n[[step]]\naction=\"goto\"\nurl=\"/\"\n", "name: want"},
 		{"click no selector", "version=1\nname=\"w\"\n[[step]]\naction=\"goto\"\nurl=\"/\"\n[[step]]\naction=\"goto\"\nurl=\"/\"\n[[step]]\naction=\"click\"\n", "step[2].selector"},
 		{"goto no url", "version=1\nname=\"w\"\n[[step]]\naction=\"goto\"\n", "step[0].url"},
 		{"bad key", "version=1\nname=\"w\"\n[[step]]\naction=\"press\"\nkey=\"f13\"\n", "step[0].key"},

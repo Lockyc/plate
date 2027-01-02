@@ -156,6 +156,10 @@ func TestClipCutsAndKeepsSound(t *testing.T) {
 		}
 	}
 
+	if code, stderr := run(t, "--path", path, "--from", "5.01", "--to", "5.03", "--out", out, src); code != 1 || !strings.Contains(stderr, "no frame falls between") {
+		t.Fatalf("a stretch between two frames: exit %d: %s", code, stderr)
+	}
+
 	late := writePath(t, "[[key]]\nt = 25\nyaw = 0\npitch = 0\nfov = 80\n")
 	if code, stderr := run(t, "--path", late, "--out", out, src); code != 1 || !strings.Contains(stderr, "key 1 (t = 25) is past the source's end at 20.000 s") {
 		t.Fatalf("a key past the end: exit %d: %s", code, stderr)

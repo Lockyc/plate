@@ -194,6 +194,25 @@ func assertEmpty(t *testing.T, out string) {
 	}
 }
 
+// The name leads the outputs a render removes, so it never reaches out of --out.
+func TestRenderRefusesANameWithAPath(t *testing.T) {
+	dir := t.TempDir()
+	theirs := filepath.Join(dir, "demo.mp4")
+	script := filepath.Join(dir, "s.toml")
+	for p, body := range map[string]string{theirs: "theirs", script: "version=1\nname=\"../demo\"\n[[step]]\naction=\"goto\"\nurl=\"/\"\n"} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := Render(context.Background(), RenderOptions{Script: script, BaseURL: "http://localhost", Out: filepath.Join(dir, "out")})
+	if err == nil || !strings.Contains(err.Error(), "name: want") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := os.Stat(theirs); err != nil {
+		t.Errorf("the render removed a file outside --out: %v", err)
+	}
+}
+
 func TestRenderFailureLeavesNoOutputs(t *testing.T) {
 	script, out := staleRun(t, "[[step]]\naction = \"goto\"\nurl = \"/index.html\"\n\n"+
 		"[[step]]\naction = \"wait_for\"\nselector = \"#nope\"\ntimeout_ms = 500\n")

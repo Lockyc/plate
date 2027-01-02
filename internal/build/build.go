@@ -223,11 +223,12 @@ func Main(ctx context.Context, args []string, _, stderr io.Writer) int {
 			}
 		}()
 	}
-	var rendered, unchanged, failed int
-	for i, r := range results {
+	// settled waits for target i and refuses it if it loaded another target's
+	// output. A front settles its back before using it, wherever each is in the
+	// manifest.
+	settled := func(i int) *result {
+		r := results[i]
 		<-r.done
-		name := targets[i].Name
-		stderr.Write(r.warn.Bytes())
 		if r.err == nil {
 			if r.err = loadsOutput(targets[i], r.res.Inputs, all); r.err != nil {
 				for _, o := range targets[i].Outputs() {
@@ -235,10 +236,17 @@ func Main(ctx context.Context, args []string, _, stderr io.Writer) int {
 				}
 			}
 		}
+		return r
+	}
+	var rendered, unchanged, failed int
+	for i := range results {
+		r := settled(i)
+		name := targets[i].Name
+		stderr.Write(r.warn.Bytes())
 		if t := targets[i]; t.Duplex != "" {
 			var back *result
 			if j := slices.IndexFunc(targets, func(o Target) bool { return o.Name == t.Back }); j >= 0 {
-				back = results[j]
+				back = settled(j)
 			}
 			var wrote []string
 			wrote, r.err = writeDuplex(ctx, t, r, back, stderr)
@@ -278,8 +286,7 @@ func Main(ctx context.Context, args []string, _, stderr io.Writer) int {
 // missing or older than what it is made from. back is the back target's
 // result, or nil when it was not named this run and its PDF from an
 // earlier one is used. A failed render on either side leaves neither file.
-// Main calls it as it collects results, so the back's render, in parallel
-// or later in the manifest, is never read half-written.
+// Both are settled, so neither is read half-written.
 func writeDuplex(ctx context.Context, t Target, own, back *result, warn io.Writer) ([]string, error) {
 	fail := func(err error) ([]string, error) {
 		for _, p := range []string{t.Duplex, t.DuplexMarks} {
@@ -294,7 +301,6 @@ func writeDuplex(ctx context.Context, t Target, own, back *result, warn io.Write
 	}
 	rendered := own.res.Outcome != render.Unchanged
 	if back != nil {
-		<-back.done
 		if back.err != nil {
 			return fail(fmt.Errorf("back: %s failed", t.Back))
 		}

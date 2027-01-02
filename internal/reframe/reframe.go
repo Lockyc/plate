@@ -334,7 +334,10 @@ func (j job) clip(ctx context.Context, in, out string) error {
 	if j.from >= end {
 		return fmt.Errorf("--from %v is past the source's end at %.3f s", j.from, src.Dur)
 	}
-	times := video.FrameTimes(j.from, end, src.FPS)
+	times, err := video.FrameTimes(j.from, end, src.FPS)
+	if err != nil {
+		return err
+	}
 	vf := j.flat(j.path.At(times[0]), "@view")
 	if cmds := commands(j.path, times, j.w, j.h); len(cmds) > 0 {
 		f, err := video.WriteCommands(cmds, src.FPS)

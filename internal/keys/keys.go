@@ -40,7 +40,7 @@ func For(ctx context.Context, m pins.ImageModel) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if cmd == nil {
+	if len(cmd) == 0 {
 		return "", fmt.Errorf("%s is not set; %s needs an API key (or set key_command in %s)", m.KeyEnv, m.Provider, path)
 	}
 	args := make([]string, len(cmd)-1)
@@ -75,7 +75,7 @@ func Source(ctx context.Context, m pins.ImageModel) string {
 }
 
 // keyCommand reads key_command from the config file at path; a missing file
-// or setting gives a nil command.
+// or setting, or an empty list, gives an empty command.
 func keyCommand() (path string, cmd []string, err error) {
 	dir, err := engine.ConfigDir()
 	if err != nil {

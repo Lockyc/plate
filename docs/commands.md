@@ -209,4 +209,4 @@ y is up with the baseline at 0; `descent` is positive. A glyph's `x` is its pen 
 
 ## Synthesis
 
-⚠ `inpaint`, `infill`, `upscale` and `generate` create pixels the source never had. A project that forbids this puts `synthesis = "forbid"` in a `plate.toml`, and they refuse to run.
+⚠ `inpaint`, `infill`, `upscale`, `cutout --upscale` and `generate` create pixels the source never had. A project that forbids this puts `synthesis = "forbid"` in a `plate.toml`, and they refuse to run.
